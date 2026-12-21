@@ -4,7 +4,7 @@ This document describes the database schema state after integrating the October 
 
 ---
 
-## 1. Authoritative Migration Baseline (`V1`–`V30`)
+## 1. Authoritative Migration Baseline (`V1`–`V31`)
 
 Flyway manages the authoritative database schema in `backend/src/main/resources/db/migration/`:
 
@@ -17,6 +17,7 @@ Flyway manages the authoritative database schema in `backend/src/main/resources/
 - **`V28`**: AI Telemetry & generation log expansion (`ai_generation_logs`, `ai_cache_entries` / prompt telemetry columns).
 - **`V29`**: Product Analytics & Behavior Intelligence (`product_events`).
 - **`V30` (Integration Fix)**: `V30__widen_ops_actor_columns.sql` widens `system_maintenance_state.updated_by` (`VARCHAR(150) NULL`) and `database_backups.created_by` (`VARCHAR(150) NOT NULL`) from `VARCHAR(36)` because application services persist administrator email addresses in those audit fields.
+- **`V31` (Runtime MySQL Fix)**: `V31__widen_career_match_result_columns.sql` widens `career_match_results.confidence_level` (`VARCHAR(50) NOT NULL`) and `career_match_results.scoring_version` (`VARCHAR(50) NOT NULL DEFAULT 'v5.0'`) to match `CareerMatchResult` JPA `@Column(length = 50)` annotations and prevent MySQL `SQL Error 1406` truncation on `"INSUFFICIENT_EVIDENCE"`.
 
 ---
 
@@ -50,7 +51,7 @@ Six SQL dump files exist in the Candidate B recovery source (`Downloads\skillpil
    ```
 2. Configure `backend/.env` with `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and a strong `JWT_SECRET`.
 3. Start the Spring Boot backend once:
-   - Flyway executes migrations **`V1` through `V30`** automatically.
+   - Flyway executes migrations **`V1` through `V31`** automatically.
    - Hibernate `ddl-auto: validate` verifies entity mappings against all tables at startup.
    - The authoritative catalog (careers, skills, prerequisites DAG, assessment questions, orientation/education baselines, learning resources, default `config-v5.0`, and market source metadata) is automatically seeded via Flyway.
 4. Register an account in the UI and promote it to admin via SQL (`docs/ADMIN_SETUP.md`):

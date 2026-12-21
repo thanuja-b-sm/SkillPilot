@@ -31,9 +31,10 @@ backend/*.jar
 *.nar
 hs_err_pid*
 
-# ---- Logs -------------------------------------------------
+# ---- Logs & Runtime Backups -------------------------------
 *.log
 logs/
+backend/backups/
 
 # ---- OS Files ---------------------------------------------
 .DS_Store

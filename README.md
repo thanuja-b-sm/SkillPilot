@@ -9,7 +9,7 @@ SkillPilot is a full-stack career intelligence platform combining deterministic 
 ```
 skillpilot/
 ├── frontend/       → React 19 + Vite + TypeScript SPA & Express API proxy (port 3000)
-├── backend/        → Spring Boot 3.2 REST API (Java 17, Flyway V1–V30, MySQL 8+ / H2 test)
+├── backend/        → Spring Boot 3.2 REST API (Java 17, Flyway V1–V31, MySQL 8+ / H2 test)
 ├── docs/           → Active v3 docs, database recovery guide, and archived v2 docs
 ├── start.ps1       → Launch backend & frontend dev servers together on Windows
 └── .gitignore
@@ -77,7 +77,7 @@ cd backend
 .\start-dev.ps1
 ```
 
-On startup, Flyway automatically executes migrations **`V1` through `V30`** to build the full relational schema and seed the authoritative golden dataset (`Careers`, `Skills`, prerequisites DAG, questionnaire, orientation/education profiles, learning resources, matching config, and market metadata). No default admin password is seeded; see [`docs/ADMIN_SETUP.md`](./docs/ADMIN_SETUP.md) for promoting a registered user to admin.
+On startup, Flyway automatically executes migrations **`V1` through `V31`** to build the full relational schema and seed the authoritative golden dataset (`Careers`, `Skills`, prerequisites DAG, questionnaire, orientation/education profiles, learning resources, matching config, and market metadata). No default admin password is seeded; see [`docs/ADMIN_SETUP.md`](./docs/ADMIN_SETUP.md) for promoting a registered user to admin.
 
 **Frontend:**
 
@@ -94,8 +94,8 @@ Application UI is available at `http://localhost:3000`, backend health endpoint 
 ## Database Migrations & Recovery
 
 See [`docs/DATABASE_RECOVERY.md`](./docs/DATABASE_RECOVERY.md) for:
-- Comparison of October 7 SQL backups vs Flyway `V1`–`V30`
-- Schema evolution summary (`V12`–`V30`)
+- Comparison of October 7 SQL backups vs Flyway `V1`–`V31`
+- Schema evolution summary (`V12`–`V31`)
 - Clean provisioning and selective data-recovery procedures
 
 ---
