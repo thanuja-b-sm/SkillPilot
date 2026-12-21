@@ -27,6 +27,8 @@ import java.util.regex.Pattern;
 @Service
 public class AuthService {
 
+    private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(AuthService.class);
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
@@ -38,6 +40,8 @@ public class AuthService {
 
     private final com.skillpilot.repository.PasswordResetCodeRepository passwordResetCodeRepository;
     private final com.skillpilot.repository.EmailVerificationRepository emailVerificationRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.skillpilot.service.analytics.ProductAnalyticsService analyticsService;
     private static final java.security.SecureRandom SECURE_RANDOM = new java.security.SecureRandom();
     private static final int MAX_RESET_ATTEMPTS = 5;
 
@@ -83,12 +87,7 @@ public class AuthService {
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
                 .role(UserRole.STUDENT) // Hardcoded STUDENT to prevent privilege escalation
                 .isVerified(false)
-                .title("Student Profile")
-                .education(request.getEducation() != null ? request.getEducation().trim() : "Computer Science Senior")
                 .experienceYears(0)
-                .location("")
-                .targetFocus(request.getTargetFocus() != null ? request.getTargetFocus().trim() : "Artificial Intelligence")
-                .bio("")
                 .completionPercentage(0)
                 .build();
 
@@ -120,6 +119,24 @@ public class AuthService {
             emailService.sendEmailVerificationCode(email, verificationCode, expiresAt);
         } else {
             logger.warn("EmailService is not available; skipping account verification email dispatch for recipient: {}", email);
+        }
+
+        if (analyticsService != null) {
+            try {
+                analyticsService.recordEvent(
+                        com.skillpilot.service.analytics.ProductEventTaxonomy.USER_REGISTERED,
+                        savedUser.getId(),
+                        "BACKEND",
+                        "AUTH",
+                        "USER",
+                        savedUser.getId(),
+                        java.util.Map.of("role", savedUser.getRole() != null ? savedUser.getRole().name() : "STUDENT"),
+                        "reg_" + savedUser.getId(),
+                        null
+                );
+            } catch (Exception ex) {
+                logger.warn("Failed to record USER_REGISTERED analytics event: {}", ex.getMessage());
+            }
         }
 
         return AuthResponse.builder()
@@ -154,6 +171,24 @@ public class AuthService {
         String token = tokenProvider.generateToken(authentication);
         UserProfileResponse profileResponse = userProfileMapper.toProfileResponse(user);
 
+        if (analyticsService != null) {
+            try {
+                analyticsService.recordEvent(
+                        com.skillpilot.service.analytics.ProductEventTaxonomy.USER_LOGIN,
+                        user.getId(),
+                        "BACKEND",
+                        "AUTH",
+                        "USER",
+                        user.getId(),
+                        java.util.Map.of("role", user.getRole() != null ? user.getRole().name() : "STUDENT"),
+                        null,
+                        null
+                );
+            } catch (Exception ex) {
+                logger.warn("Failed to record USER_LOGIN analytics event: {}", ex.getMessage());
+            }
+        }
+
         return AuthResponse.builder()
                 .token(token)
                 .userRole(user.getRole().getValue())
@@ -167,9 +202,6 @@ public class AuthService {
                 .orElseThrow(() -> new ResourceNotFoundException("Authenticated user profile not found with ID: " + userId));
         return userProfileMapper.toProfileResponse(user);
     }
-
-
-    private static final org.slf4j.Logger logger = org.slf4j.LoggerFactory.getLogger(AuthService.class);
 
     @Transactional
     public com.skillpilot.dto.response.ForgotPasswordResponse forgotPassword(com.skillpilot.dto.request.ForgotPasswordRequest request) {

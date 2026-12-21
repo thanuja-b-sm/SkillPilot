@@ -17,9 +17,6 @@ public class SavedCareerResponse {
     private String title;
     private String category;
     private String description;
-    private String averageSalary;
-    private String growthRate;
-    private String demandLevel;
     private String notes;
     private LocalDateTime savedAt;
 }

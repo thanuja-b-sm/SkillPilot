@@ -16,7 +16,7 @@ public class HealthController {
         return ResponseEntity.ok(Map.of(
             "status", "UP",
             "service", "SkillPilot Academic Career Intelligence Backend API",
-            "version", "v2.4-spring"
+            "version", "v3.0-spring"
         ));
     }
 }

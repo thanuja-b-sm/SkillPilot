@@ -25,6 +25,8 @@ public class UserSkillService {
     private final SkillRepository skillRepository;
     private final UserProfileMapper userProfileMapper;
     private final CompletionCalculatorService completionCalculatorService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.skillpilot.service.analytics.ProductAnalyticsService analyticsService;
 
     public UserSkillService(
             UserSkillRepository userSkillRepository,
@@ -77,11 +79,29 @@ public class UserSkillService {
                         .build());
 
         userSkill.setLevel(request.getLevel());
+        userSkill.setSource(com.skillpilot.entity.EvidenceSource.SELF_ASSESSMENT);
+        userSkill.setConfidence(com.skillpilot.entity.EvidenceConfidence.MEDIUM);
         UserSkill savedSkill = userSkillRepository.save(userSkill);
 
         // Recalculate user completion percentage
         user.setCompletionPercentage(completionCalculatorService.calculateCompletionPercentage(user));
         userRepository.save(user);
+
+        if (analyticsService != null) {
+            try {
+                analyticsService.recordEvent(
+                        com.skillpilot.service.analytics.ProductEventTaxonomy.SKILL_ASSESSED,
+                        userId,
+                        "BACKEND",
+                        "SKILLS",
+                        "SKILL",
+                        skill.getId(),
+                        java.util.Map.of("skillName", skill.getName(), "level", request.getLevel()),
+                        null,
+                        null
+                );
+            } catch (Exception ignored) {}
+        }
 
         return userProfileMapper.toSkillResponse(savedSkill);
     }

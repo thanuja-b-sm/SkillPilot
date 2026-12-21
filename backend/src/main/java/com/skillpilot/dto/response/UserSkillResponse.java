@@ -12,4 +12,8 @@ public class UserSkillResponse {
     private String name;
     private String category;
     private Integer level;
+    private String source;
+    private String confidence;
+    private java.time.LocalDateTime verifiedAt;
+    private java.time.LocalDateTime updatedAt;
 }

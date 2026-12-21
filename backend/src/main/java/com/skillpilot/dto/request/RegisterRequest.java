@@ -26,6 +26,4 @@ public class RegisterRequest {
     @Pattern(regexp = "^(?=.*[0-9])(?=.*[A-Z]).*$", message = "Password must contain at least one number and one uppercase letter")
     private String password;
 
-    private String education;
-    private String targetFocus;
 }

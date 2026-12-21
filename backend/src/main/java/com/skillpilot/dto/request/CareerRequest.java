@@ -22,10 +22,8 @@ public class CareerRequest {
     @NotBlank(message = "Category is required")
     private String category;
 
+    @jakarta.validation.constraints.NotBlank
     private String description;
-    private String averageSalary;
-    private String growthRate;
-    private String demandLevel;
     private Boolean isActive;
     private List<String> typicalRoles;
     private List<String> recommendedPrerequisites;

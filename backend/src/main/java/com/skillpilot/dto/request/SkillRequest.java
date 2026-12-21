@@ -16,7 +16,7 @@ public class SkillRequest {
     @NotBlank(message = "Skill name is required")
     private String name;
 
-    @NotBlank(message = "Category is required")
+    private String categoryId;
     private String category;
 
     private String description;

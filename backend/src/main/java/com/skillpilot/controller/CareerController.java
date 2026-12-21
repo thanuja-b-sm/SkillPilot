@@ -1,5 +1,6 @@
 package com.skillpilot.controller;
 
+import com.skillpilot.dto.response.CareerCategoryResponse;
 import com.skillpilot.dto.response.CareerResponse;
 import com.skillpilot.service.CareerService;
 import lombok.RequiredArgsConstructor;
@@ -16,8 +17,17 @@ public class CareerController {
     private final CareerService careerService;
 
     @GetMapping
-    public ResponseEntity<List<CareerResponse>> getActiveCareers() {
+    public ResponseEntity<List<CareerResponse>> getActiveCareers(
+            @RequestParam(required = false) List<String> categories) {
+        if (categories != null && !categories.isEmpty()) {
+            return ResponseEntity.ok(careerService.getActiveCareersByCategories(categories));
+        }
         return ResponseEntity.ok(careerService.getActiveCareers());
+    }
+
+    @GetMapping("/categories")
+    public ResponseEntity<List<CareerCategoryResponse>> getActiveCategories() {
+        return ResponseEntity.ok(careerService.getActiveCategories());
     }
 
     @GetMapping("/{id}")

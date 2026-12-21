@@ -64,6 +64,7 @@ public class QuestionnaireMapper {
         }
 
         return QuestionOptionResponse.SkillMappingResponse.builder()
+                .id(mapping.getId())
                 .skillId(mapping.getSkill() != null ? mapping.getSkill().getId() : null)
                 .weight(mapping.getWeight())
                 .build();

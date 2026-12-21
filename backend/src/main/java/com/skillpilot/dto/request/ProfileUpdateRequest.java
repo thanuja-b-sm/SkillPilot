@@ -29,19 +29,9 @@ public class ProfileUpdateRequest {
 
     private String location;
     private String country;
-    private String dateOfBirth;
 
-    private String targetFocus;
     private String preferredWorkMode;
     private String preferredEmploymentType;
     private String careerGoal;
-
-    private Integer weeklyHoursAvailable;
-    private String preferredLearningPace;
-    private Integer preferredRoadmapDuration;
-
-    private String bio;
-    private String certifications;
-    private String portfolioUrl;
     private String careerInterests;
 }

@@ -52,13 +52,6 @@ public class SkillGapService {
     private SkillGapAnalysisResponse computeAnalysis(String userId, Career career) {
         User user = userRepository.findById(userId).orElse(null);
         List<UserSkill> userSkills = userSkillRepository.findByUserId(userId);
-        Map<String, Integer> userSkillMap = userSkills.stream()
-                .collect(Collectors.toMap(
-                        us -> us.getSkill() != null ? us.getSkill().getId() : "",
-                        UserSkill::getLevel,
-                        (existing, replacement) -> Math.max(existing, replacement)
-                ));
-
-        return skillGapAnalysisEngine.analyze(career, userSkillMap, user);
+        return skillGapAnalysisEngine.analyze(career, userSkills, user);
     }
 }

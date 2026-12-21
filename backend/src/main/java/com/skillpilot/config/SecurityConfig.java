@@ -22,9 +22,19 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final com.skillpilot.security.JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
+    private final com.skillpilot.security.CustomAccessDeniedHandler customAccessDeniedHandler;
+    private final com.skillpilot.security.MaintenanceFilter maintenanceFilter;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
+    public SecurityConfig(
+            JwtAuthenticationFilter jwtAuthenticationFilter,
+            com.skillpilot.security.JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint,
+            com.skillpilot.security.CustomAccessDeniedHandler customAccessDeniedHandler,
+            com.skillpilot.security.MaintenanceFilter maintenanceFilter) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.jwtAuthenticationEntryPoint = jwtAuthenticationEntryPoint;
+        this.customAccessDeniedHandler = customAccessDeniedHandler;
+        this.maintenanceFilter = maintenanceFilter;
     }
 
     @Bean
@@ -43,26 +53,38 @@ public class SecurityConfig {
             .cors(Customizer.withDefaults())
             .csrf(AbstractHttpConfigurer::disable)
             .exceptionHandling(exception -> exception
-                .authenticationEntryPoint(new org.springframework.security.web.authentication.HttpStatusEntryPoint(org.springframework.http.HttpStatus.UNAUTHORIZED))
-                .accessDeniedHandler((request, response, accessDeniedException) -> response.sendError(org.springframework.http.HttpStatus.FORBIDDEN.value(), "Forbidden"))
+                .authenticationEntryPoint(jwtAuthenticationEntryPoint)
+                .accessDeniedHandler(customAccessDeniedHandler)
             )
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/health").permitAll()
                 .requestMatchers("/api/auth/register", "/api/auth/login", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/verify-email", "/api/auth/resend-verification").permitAll()
-                .requestMatchers("/api/ai/**").permitAll()
+                .requestMatchers("/api/analytics/events").permitAll()
+                .requestMatchers("/api/ai/**").authenticated()
                 .requestMatchers("/api/auth/me").authenticated()
                 .requestMatchers("/api/user/**").authenticated()
                 .requestMatchers("/api/careers/matches/**").authenticated()
+                .requestMatchers("/api/careers/recommendation-history/**").authenticated()
                 .requestMatchers("/api/careers/*/skill-gap").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/careers/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/questionnaire/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/skills/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/skills/relevant").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers(
+    "/swagger-ui.html",
+    "/swagger-ui/**",
+    "/v3/api-docs",
+    "/v3/api-docs/**",
+    "/webjars/**"
+).permitAll()
                 .anyRequest().authenticated()
+                
             );
 
         http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+        http.addFilterAfter(maintenanceFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

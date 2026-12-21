@@ -12,13 +12,14 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     show-sql: false
     properties:
       hibernate:
         format_sql: true
-        dialect: org.hibernate.dialect.MySQLDialect
+        default_batch_fetch_size: 25
 
   flyway:
     enabled: true
@@ -29,11 +30,10 @@ spring:
   mail:
     host: ${SPRING_MAIL_HOST:smtp-relay.brevo.com}
     port: ${SPRING_MAIL_PORT:587}
-    username: ${SPRING_MAIL_USERNAME:b73021001@smtp-brevo.com}
+    username: ${SPRING_MAIL_USERNAME:}
     password: ${SPRING_MAIL_PASSWORD:}
     from-name: ${SPRING_MAIL_FROM_NAME:SkillPilot}
-    from-email: ${SPRING_MAIL_FROM_EMAIL:thanujasm61@gmail.com}
-
+    from-email: ${SPRING_MAIL_FROM_EMAIL:}
     properties:
       mail:
         smtp:
@@ -51,15 +51,33 @@ skillpilot:
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}
   cors:
     allowed-origin: ${FRONTEND_ORIGIN:http://localhost:3000}
+  scheduling:
+    enabled: ${SCHEDULING_ENABLED:true}
 
 gemini:
-  api-key: ${GEMINI_API_KEY}
-  model: ${GEMINI_MODEL:gemini-flash-latest}
-  enabled: ${GEMINI_ENABLED:true}
+  api-key: ${GEMINI_API_KEY:}
+  model: ${GEMINI_MODEL:gemini-3.8-flash}
+  enabled: ${GEMINI_ENABLED:false}
   timeout-ms: ${GEMINI_TIMEOUT_MS:15000}
   temperature: ${GEMINI_TEMPERATURE:0.1}
-  max-output-tokens: ${GEMINI_MAX_OUTPUT_TOKENS:1000}
+  max-output-tokens: ${GEMINI_MAX_OUTPUT_TOKENS:1500}
+  cache-ttl-minutes: ${GEMINI_CACHE_TTL_MINUTES:60}
+  project-id: ${GEMINI_PROJECT_ID:}
 
 openai:
   api:
     key: ${OPENAI_API_KEY:}
+
+onet:
+  api-key: ${ONET_API_KEY:}
+  base-url: ${ONET_BASE_URL:https://api-v2.onetcenter.org}
+
+bls:
+  api-key: ${BLS_API_KEY:}
+  base-url: ${BLS_BASE_URL:https://api.bls.gov/publicAPI/v2/timeseries/data/}
+
+adzuna:
+  app-id: ${ADZUNA_APP_ID:}
+  app-key: ${ADZUNA_APP_KEY:}
+  base-url: ${ADZUNA_BASE_URL:https://api.adzuna.com/v1/api}
+  cache-ttl-hours: ${ADZUNA_CACHE_TTL_HOURS:12}

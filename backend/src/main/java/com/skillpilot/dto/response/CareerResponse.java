@@ -16,9 +16,6 @@ public class CareerResponse {
     private String title;
     private String category;
     private String description;
-    private String averageSalary;
-    private String growthRate;
-    private String demandLevel;
     private Boolean isActive;
     private List<String> typicalRoles;
     private List<String> recommendedPrerequisites;

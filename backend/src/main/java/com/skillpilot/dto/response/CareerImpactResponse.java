@@ -20,8 +20,6 @@ public class CareerImpactResponse {
     private boolean isActive;
     private int requiredSkillCount;
     private int essentialSkillCount;
-    private int questionnaireCount;
-    private int optionMappingCount;
     private int activeMatchResultCount;
     private int activeRoadmapCount;
     @JsonProperty("isConfigurationComplete")

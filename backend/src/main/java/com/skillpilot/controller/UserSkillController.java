@@ -25,7 +25,7 @@ public class UserSkillController {
     @GetMapping
     public ResponseEntity<List<UserSkillResponse>> getUserSkills(@AuthenticationPrincipal SecurityUser securityUser) {
         if (securityUser == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+            throw new com.skillpilot.exception.UnauthorizedException("Full authentication is required to access this resource");
         }
         List<UserSkillResponse> skills = userSkillService.getUserSkills(securityUser.getId());
         return ResponseEntity.ok(skills);
@@ -36,7 +36,7 @@ public class UserSkillController {
             @AuthenticationPrincipal SecurityUser securityUser,
             @Valid @RequestBody UserSkillUpdateRequest request) {
         if (securityUser == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+            throw new com.skillpilot.exception.UnauthorizedException("Full authentication is required to access this resource");
         }
         UserSkillResponse response = userSkillService.updateUserSkill(securityUser.getId(), request);
         return ResponseEntity.ok(response);

@@ -26,13 +26,31 @@ public class UserSkill {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "skill_id", nullable = false)
     private Skill skill;
 
-    @Column(nullable = false)
+    @Column(name = "level")
+    private Integer level; // null = unassessed, 0 = explicitly no proficiency, 1..5 = assessed
+
+    public Integer getCurrentLevel() {
+        return this.level;
+    }
+
+    @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR)
+    @Column(nullable = false, length = 32)
     @Builder.Default
-    private Integer level = 0; // 0 to 5
+    private EvidenceSource source = EvidenceSource.SELF_ASSESSMENT;
+
+    @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR)
+    @Column(nullable = false, length = 16)
+    @Builder.Default
+    private EvidenceConfidence confidence = EvidenceConfidence.MEDIUM;
+
+    @Column(name = "verified_at")
+    private LocalDateTime verifiedAt;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

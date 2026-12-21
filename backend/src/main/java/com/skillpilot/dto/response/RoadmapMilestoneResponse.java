@@ -2,6 +2,8 @@ package com.skillpilot.dto.response;
 
 import lombok.*;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Getter
@@ -11,19 +13,23 @@ import java.util.List;
 @Builder
 public class RoadmapMilestoneResponse {
     private String id;
-    private Integer phaseOrder;
-    private String monthRange;
-    private String phaseTitle;
-    private String focusArea;
-    private List<String> goals;
-    private String expectedOutcome;
-    private List<String> recommendedCourses;
-    private String status; // 'not_started', 'in_progress', 'completed'
+    private String phaseId;
+    private String skillId;
+    private String skillName;
+    private String title;
+    private String description;
+    private Integer targetLevel;
+    private String priority; // CRITICAL, HIGH, MEDIUM, LOW
+    private Double estimatedHours;
+    private Double completedHours;
+    private Integer startWeek;
+    private Integer endWeek;
+    private String status; // NOT_STARTED, IN_PROGRESS, COMPLETED, BLOCKED, SKIPPED
     private Integer completionPercentage;
-    private String targetSkillId;
-    private Integer currentLevel;
-    private Integer requiredLevel;
-    private String gapSeverity;
-    private String notes;
-    private String completedAt;
+    private Integer tasksCount;
+    private Integer completedTasksCount;
+    private LocalDateTime completedAt;
+
+    @Builder.Default
+    private List<RoadmapTaskResponse> tasks = new ArrayList<>();
 }

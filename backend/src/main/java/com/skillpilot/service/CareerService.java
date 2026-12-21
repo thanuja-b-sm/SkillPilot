@@ -4,7 +4,6 @@ import com.skillpilot.dto.request.CareerRequest;
 import com.skillpilot.dto.response.CareerRequirementResponse;
 import com.skillpilot.dto.response.CareerResponse;
 import com.skillpilot.entity.Career;
-import com.skillpilot.entity.DemandLevel;
 import com.skillpilot.exception.ResourceNotFoundException;
 import com.skillpilot.repository.CareerRepository;
 import com.skillpilot.repository.SkillRepository;
@@ -13,14 +12,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
+import java.util.stream.Collectors;
+
+import com.skillpilot.dto.response.CareerCategoryResponse;
 import com.skillpilot.dto.response.CareerImpactResponse;
 import com.skillpilot.repository.CareerMatchResultRepository;
 import com.skillpilot.repository.RoadmapRepository;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -36,6 +34,73 @@ public class CareerService {
     @Transactional(readOnly = true)
     public List<CareerResponse> getActiveCareers() {
         return careerRepository.findByIsActiveTrue().stream()
+                .map(careerMapper::toCareerResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<CareerCategoryResponse> getActiveCategories() {
+        List<Career> activeCareers = careerRepository.findByIsActiveTrue();
+        Map<String, List<Career>> grouped = activeCareers.stream()
+                .filter(c -> c.getCategory() != null && !c.getCategory().isBlank())
+                .collect(Collectors.groupingBy(Career::getCategory, TreeMap::new, Collectors.toList()));
+
+        List<CareerCategoryResponse> responses = new ArrayList<>();
+        for (Map.Entry<String, List<Career>> entry : grouped.entrySet()) {
+            String category = entry.getKey();
+            List<Career> careersInCat = new ArrayList<>(entry.getValue());
+
+            // Support cross-domain discovery: Data Scientist bridges Data & Analytics and AI & Machine Learning
+            if ("data & analytics".equalsIgnoreCase(category)) {
+                activeCareers.stream()
+                        .filter(c -> "data-scientist".equalsIgnoreCase(c.getId()) && !careersInCat.contains(c))
+                        .findFirst()
+                        .ifPresent(careersInCat::add);
+            }
+
+            Set<String> exampleRoles = new LinkedHashSet<>();
+            for (Career c : careersInCat) {
+                if (c.getTypicalRoles() != null) {
+                    exampleRoles.addAll(c.getTypicalRoles());
+                }
+            }
+
+            List<String> titles = careersInCat.stream()
+                    .map(Career::getTitle)
+                    .collect(Collectors.toList());
+
+            responses.add(CareerCategoryResponse.builder()
+                    .name(category)
+                    .careerCount(careersInCat.size())
+                    .exampleRoles(new ArrayList<>(exampleRoles).stream().limit(5).collect(Collectors.toList()))
+                    .careerTitles(titles)
+                    .build());
+        }
+        return responses;
+    }
+
+    @Transactional(readOnly = true)
+    public List<CareerResponse> getActiveCareersByCategories(List<String> categories) {
+        if (categories == null || categories.isEmpty()) {
+            return getActiveCareers();
+        }
+        Set<String> catSet = categories.stream()
+                .filter(c -> c != null && !c.isBlank())
+                .map(String::trim)
+                .map(String::toLowerCase)
+                .collect(Collectors.toSet());
+
+        return careerRepository.findByIsActiveTrue().stream()
+                .filter(c -> {
+                    if (c.getCategory() == null) return false;
+                    String cat = c.getCategory().trim().toLowerCase();
+                    if (catSet.contains(cat)) return true;
+                    // Support cross-domain affinity: Data Scientist bridges Data & Analytics and AI & Machine Learning
+                    if ("data-scientist".equalsIgnoreCase(c.getId())) {
+                        return catSet.contains("data & analytics") || catSet.contains("ai & machine learning");
+                    }
+                    return false;
+                })
                 .map(careerMapper::toCareerResponse)
                 .collect(Collectors.toList());
     }
@@ -99,9 +164,6 @@ public class CareerService {
                 .title(req.getTitle())
                 .category(req.getCategory())
                 .description(req.getDescription())
-                .averageSalary(req.getAverageSalary())
-                .growthRate(req.getGrowthRate())
-                .demandLevel(parseDemandLevel(req.getDemandLevel()))
                 .isActive(req.getIsActive() != null ? req.getIsActive() : true)
                 .typicalRoles(req.getTypicalRoles() != null ? new ArrayList<>(req.getTypicalRoles()) : new ArrayList<>())
                 .recommendedPrerequisites(req.getRecommendedPrerequisites() != null ? new ArrayList<>(req.getRecommendedPrerequisites()) : new ArrayList<>())
@@ -120,9 +182,6 @@ public class CareerService {
         career.setCategory(req.getCategory());
 
         if (req.getDescription() != null) career.setDescription(req.getDescription());
-        if (req.getAverageSalary() != null) career.setAverageSalary(req.getAverageSalary());
-        if (req.getGrowthRate() != null) career.setGrowthRate(req.getGrowthRate());
-        if (req.getDemandLevel() != null) career.setDemandLevel(parseDemandLevel(req.getDemandLevel()));
         if (req.getIsActive() != null) career.setIsActive(req.getIsActive());
 
         if (req.getTypicalRoles() != null) {
@@ -221,8 +280,6 @@ public class CareerService {
                 .isActive(Boolean.TRUE.equals(career.getIsActive()))
                 .requiredSkillCount(requiredSkillCount)
                 .essentialSkillCount(essentialSkillCount)
-                .questionnaireCount(4) // standard active discovery questionnaire questions
-                .optionMappingCount(reqs.size())
                 .activeMatchResultCount((int) activeMatchResultCount)
                 .activeRoadmapCount((int) activeRoadmapCount)
                 .isConfigurationComplete(isConfigurationComplete)
@@ -230,13 +287,5 @@ public class CareerService {
                 .build();
     }
 
-    private DemandLevel parseDemandLevel(String val) {
-        if (val == null || val.isBlank()) return DemandLevel.HIGH;
-        for (DemandLevel dl : DemandLevel.values()) {
-            if (dl.name().equalsIgnoreCase(val) || dl.getValue().equalsIgnoreCase(val)) {
-                return dl;
-            }
-        }
-        return DemandLevel.HIGH;
-    }
+
 }

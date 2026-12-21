@@ -22,6 +22,8 @@ public class TargetCareerService {
     private final UserTargetCareerRepository userTargetCareerRepository;
     private final UserRepository userRepository;
     private final CareerRepository careerRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.skillpilot.service.analytics.ProductAnalyticsService analyticsService;
 
     @Transactional
     public TargetCareerResponse setTargetCareer(String userId, String careerId) {
@@ -43,6 +45,24 @@ public class TargetCareerService {
 
         targetCareer.setCareer(career);
         UserTargetCareer saved = userTargetCareerRepository.save(targetCareer);
+
+        if (analyticsService != null) {
+            try {
+                analyticsService.recordEvent(
+                        com.skillpilot.service.analytics.ProductEventTaxonomy.CAREER_TARGETED,
+                        userId,
+                        "BACKEND",
+                        "CAREERS",
+                        "CAREER",
+                        career.getId(),
+                        java.util.Map.of("careerTitle", career.getTitle()),
+                        null,
+                        null
+                );
+            } catch (Exception ex) {
+                // Analytics logging failure should never abort the business mutation
+            }
+        }
 
         return TargetCareerResponse.builder()
                 .careerId(saved.getCareer().getId())

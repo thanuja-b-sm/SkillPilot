@@ -30,9 +30,7 @@ public class UserProfileResponse {
 
     private String location;
     private String country;
-    private String dateOfBirth;
 
-    private String targetFocus;
     private String preferredWorkMode;
     private String preferredEmploymentType;
     private String careerGoal;
@@ -41,9 +39,6 @@ public class UserProfileResponse {
     private String preferredLearningPace;
     private Integer preferredRoadmapDuration;
 
-    private String bio;
-    private String certifications;
-    private String portfolioUrl;
     private String careerInterests;
 
     private Integer completionPercentage;

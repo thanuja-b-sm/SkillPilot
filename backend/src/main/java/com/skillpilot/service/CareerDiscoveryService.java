@@ -5,7 +5,11 @@ import com.skillpilot.dto.response.CareerMatchResponse;
 import com.skillpilot.entity.*;
 import com.skillpilot.exception.ResourceNotFoundException;
 import com.skillpilot.repository.*;
+import com.skillpilot.service.matching.CareerMatchingEngineV5;
+import com.skillpilot.service.matching.CareerMatchingProfile;
+import com.skillpilot.service.matching.UserCareerEvidence;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,170 +18,187 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class CareerDiscoveryService {
 
     private final UserRepository userRepository;
     private final CareerRepository careerRepository;
     private final UserSkillRepository userSkillRepository;
+    private final UserInterestDomainRepository userInterestDomainRepository;
+    private final UserCareerInterestRepository userCareerInterestRepository;
     private final UserQuestionAnswerRepository userQuestionAnswerRepository;
     private final CareerMatchResultRepository careerMatchResultRepository;
-    private final CareerScoringEngine careerScoringEngine;
+    private final CareerOrientationProfileRepository careerOrientationProfileRepository;
+    private final CareerEducationProfileRepository careerEducationProfileRepository;
+    private final CareerTransferableRoleRepository careerTransferableRoleRepository;
+    private final CareerEvidenceService careerEvidenceService;
+    private final CareerMatchingEngineV5 careerMatchingEngineV5;
+    private final RecommendationHistoryService recommendationHistoryService;
     private final CareerMapper careerMapper;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Read model for current career recommendations.
+     * If a valid CURRENT recommendation run matches the user's current inputs fingerprint,
+     * it returns the cached immutable results directly without recalculation or DB mutations.
+     * If evidence changed or no CURRENT run exists, it evaluates v5 and creates a new immutable run.
+     */
     @Transactional
-    public List<CareerMatchResponse> calculateAndPersistCareerMatches(String userId) {
+    public List<CareerMatchResponse> getOrCalculateCurrentMatches(String userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
 
-        List<Career> activeCareers = careerRepository.findByIsActiveTrue();
-        List<UserSkill> userSkills = userSkillRepository.findByUserId(userId);
-        List<UserQuestionAnswer> answers = userQuestionAnswerRepository.findByUserId(userId);
+        UserCareerEvidence userEvidence = buildUserEvidence(user);
+        String algoVer = recommendationHistoryService.getActiveAlgorithmVersion();
+        String datasetVer = recommendationHistoryService.getActiveDatasetVersion();
+        Map<String, Object> configMap = recommendationHistoryService.captureConfigMap();
 
-        Map<String, Integer> userSkillMap = userSkills.stream()
-                .collect(Collectors.toMap(
-                        us -> us.getSkill() != null ? us.getSkill().getId() : "",
-                        UserSkill::getLevel,
-                        (existing, replacement) -> Math.max(existing, replacement)
-                ));
+        String currentFingerprint = recommendationHistoryService.computeInputFingerprint(userEvidence, algoVer, datasetVer, configMap);
 
-        List<CalculatedMatch> matchResults = new ArrayList<>();
-
-        for (Career career : activeCareers) {
-            CareerScoringEngine.CalculationResult calc = careerScoringEngine.calculateMatch(career, userSkillMap, answers);
-            matchResults.add(new CalculatedMatch(career, calc));
+        Optional<RecommendationRun> currentRunOpt = recommendationHistoryService.findCurrentRun(userId);
+        if (currentRunOpt.isPresent()) {
+            RecommendationRun currentRun = currentRunOpt.get();
+            if (Objects.equals(currentRun.getInputFingerprint(), currentFingerprint)) {
+                log.debug("Current recommendation run {} is up-to-date for user {} (fingerprint: {})",
+                        currentRun.getId(), userId, currentFingerprint);
+                return recommendationHistoryService.mapRunResultsToResponses(currentRun);
+            }
         }
 
-        // Rank deterministically: score desc, careerId asc
-        matchResults.sort((a, b) -> {
-            int scoreCompare = Integer.compare(b.getCalc().getMatchScore(), a.getCalc().getMatchScore());
-            if (scoreCompare != 0) {
-                return scoreCompare;
-            }
-            return a.getCareer().getId().compareTo(b.getCareer().getId());
-        });
+        String trigger = currentRunOpt.isEmpty()
+                ? RecommendationHistoryService.TRIGGER_INITIAL_EVALUATION
+                : RecommendationHistoryService.TRIGGER_EVIDENCE_UPDATED;
 
-        List<CareerMatchResult> entitiesToSave = new ArrayList<>();
-        List<CareerMatchResponse> responses = new ArrayList<>();
+        return calculateAndRecordRun(user, userEvidence, trigger);
+    }
 
-        int rank = 1;
-        for (CalculatedMatch cm : matchResults) {
-            Career career = cm.getCareer();
-            CareerScoringEngine.CalculationResult calc = cm.getCalc();
+    /**
+     * Backward-compatible alias for reading matches.
+     */
+    @Transactional
+    public List<CareerMatchResponse> getUserCareerMatches(String userId) {
+        return getOrCalculateCurrentMatches(userId);
+    }
 
-            String strengthsJson;
-            String gapsJson;
-            try {
-                strengthsJson = objectMapper.writeValueAsString(calc.getKeyStrengths());
-                gapsJson = objectMapper.writeValueAsString(calc.getKeyGaps());
-            } catch (Exception e) {
-                strengthsJson = "[]";
-                gapsJson = "[]";
-            }
+    /**
+     * Explicit recalculation triggered by the user or system event.
+     * Always forces a new recommendation run with TRIGGER_MANUAL_RECALCULATION.
+     */
+    @Transactional
+    public List<CareerMatchResponse> recalculateMatches(String userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+        UserCareerEvidence userEvidence = buildUserEvidence(user);
+        return calculateAndRecordRun(user, userEvidence, RecommendationHistoryService.TRIGGER_MANUAL_RECALCULATION);
+    }
 
-            CareerMatchResult entity = careerMatchResultRepository
-                    .findByUserIdAndCareerId(userId, career.getId())
-                    .orElseGet(() -> CareerMatchResult.builder()
-                            .id(UUID.randomUUID().toString())
-                            .user(user)
-                            .career(career)
-                            .build());
-
-            String configSnapshot = null;
-            String reqsSnapshot = null;
-            try {
-                SystemConfig sysCfg = careerScoringEngine.getCurrentSystemConfig();
-                if (sysCfg != null) {
-                    configSnapshot = objectMapper.writeValueAsString(sysCfg);
-                }
-                if (career.getRequiredSkills() != null) {
-                    reqsSnapshot = objectMapper.writeValueAsString(career.getRequiredSkills().stream().map(r -> Map.of(
-                            "skillId", r.getSkill() != null ? r.getSkill().getId() : "",
-                            "skillName", r.getSkill() != null ? r.getSkill().getName() : "",
-                            "requiredLevel", r.getRequiredLevel(),
-                            "isEssential", r.getIsEssential()
-                    )).collect(Collectors.toList()));
-                }
-            } catch (Exception ignored) {}
-
-            entity.setMatchScore(calc.getMatchScore());
-            entity.setRankPosition(rank++);
-            entity.setConfidenceLevel(calc.getConfidenceLevel());
-            entity.setFitReason(calc.getFitReason());
-            entity.setSystemCalculatedBadge(calc.getSystemCalculatedBadge());
-            entity.setKeyStrengthsJson(strengthsJson);
-            entity.setKeyGapsJson(gapsJson);
-            entity.setScoringVersion(calc.getSystemCalculatedBadge().replace("Deterministic Algorithm ", ""));
-            entity.setConfigSnapshot(configSnapshot);
-            entity.setRequirementsSnapshot(reqsSnapshot);
-
-            entitiesToSave.add(entity);
-
-            responses.add(CareerMatchResponse.builder()
-                    .career(careerMapper.toCareerResponse(career))
-                    .matchScore(calc.getMatchScore())
-                    .readinessScore(calc.getReadinessScore())
-                    .isRecommended(calc.isRecommended())
-                    .keyStrengths(calc.getKeyStrengths())
-                    .keyGaps(calc.getKeyGaps())
-                    .confidenceLevel(calc.getConfidenceLevel())
-                    .fitReason(calc.getFitReason())
-                    .systemCalculatedBadge(calc.getSystemCalculatedBadge())
-                    .build());
-        }
-
-        careerMatchResultRepository.saveAll(entitiesToSave);
-        return responses;
+    /**
+     * Direct calculate and persist method maintained for full backward compatibility.
+     */
+    @Transactional
+    public List<CareerMatchResponse> calculateAndPersistCareerMatches(String userId) {
+        return recalculateMatches(userId);
     }
 
     @Transactional
-    public List<CareerMatchResponse> getUserCareerMatches(String userId) {
-        List<CareerMatchResult> savedResults = careerMatchResultRepository.findByUserIdOrderByRankPositionAsc(userId);
-
-        if (savedResults.isEmpty()) {
-            return calculateAndPersistCareerMatches(userId);
+    protected List<CareerMatchResponse> calculateAndRecordRun(User user, UserCareerEvidence userEvidence, String trigger) {
+        List<Career> activeCareers = careerRepository.findByIsActiveTrue();
+        if (activeCareers.isEmpty()) {
+            return Collections.emptyList();
         }
 
-        int minScoreThreshold = 45;
-        SystemConfig currentCfg = careerScoringEngine.getCurrentSystemConfig();
-        if (currentCfg != null && currentCfg.getMinimumMatchThreshold() != null) {
-            minScoreThreshold = currentCfg.getMinimumMatchThreshold();
+        List<CareerMatchingProfile> profiles = buildCareerProfiles(activeCareers);
+        Map<String, Career> careerMap = activeCareers.stream()
+                .collect(Collectors.toMap(Career::getId, c -> c));
+
+        // Evaluate using authoritative CareerMatchingEngineV5
+        List<CareerMatchingEngineV5.CareerFitResultV5> calculations = new ArrayList<>();
+        for (CareerMatchingProfile profile : profiles) {
+            CareerMatchingEngineV5.CareerFitResultV5 calc = careerMatchingEngineV5.matchCareer(profile, userEvidence);
+            calculations.add(calc);
         }
 
-        List<CareerMatchResponse> responses = new ArrayList<>();
-        for (CareerMatchResult cmr : savedResults) {
-            List<String> strengths;
-            List<String> gaps;
-            try {
-                strengths = objectMapper.readValue(cmr.getKeyStrengthsJson(), new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {});
-                gaps = objectMapper.readValue(cmr.getKeyGapsJson(), new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {});
-            } catch (Exception e) {
-                strengths = Collections.emptyList();
-                gaps = Collections.emptyList();
-            }
+        // Deterministic Ranking
+        List<CareerMatchingEngineV5.CareerFitResultV5> rankedCalculations = careerMatchingEngineV5.rank(calculations);
 
-            int score = cmr.getMatchScore() != null ? cmr.getMatchScore() : 0;
-            boolean isRecommended = score >= minScoreThreshold;
+        // Record immutable run and persist results
+        RecommendationRun run = recommendationHistoryService.recordSuccessfulRun(
+                user,
+                userEvidence,
+                profiles,
+                rankedCalculations,
+                careerMap,
+                trigger
+        );
 
-            responses.add(CareerMatchResponse.builder()
-                    .career(careerMapper.toCareerResponse(cmr.getCareer()))
-                    .matchScore(score)
-                    .readinessScore(null)
-                    .isRecommended(isRecommended)
-                    .keyStrengths(strengths)
-                    .keyGaps(gaps)
-                    .confidenceLevel(cmr.getConfidenceLevel())
-                    .fitReason(cmr.getFitReason())
-                    .systemCalculatedBadge(cmr.getSystemCalculatedBadge())
-                    .build());
-        }
-
-        return responses;
+        return recommendationHistoryService.mapRunResultsToResponses(run);
     }
 
-    @lombok.Value
-    private static class CalculatedMatch {
-        Career career;
-        CareerScoringEngine.CalculationResult calc;
+    public UserCareerEvidence buildUserEvidence(User user) {
+        String userId = user.getId();
+        List<UserSkill> userSkills = userSkillRepository.findByUserId(userId);
+        List<UserInterestDomain> interestDomains = userInterestDomainRepository.findByUserId(userId);
+        List<UserCareerInterest> careerInterests = userCareerInterestRepository.findByUserId(userId);
+        List<UserQuestionAnswer> answers = userQuestionAnswerRepository.findByUserId(userId);
+
+        // Safe Skill evidence map (null level preserved for unassessed)
+        Map<String, Integer> userSkillMap = new HashMap<>();
+        for (UserSkill us : userSkills) {
+            if (us.getSkill() != null && us.getSkill().getId() != null) {
+                String sId = us.getSkill().getId();
+                Integer lvl = us.getLevel();
+                if (!userSkillMap.containsKey(sId) || (lvl != null && (userSkillMap.get(sId) == null || lvl > userSkillMap.get(sId)))) {
+                    userSkillMap.put(sId, lvl);
+                }
+            }
+        }
+
+        Set<String> userInterestDomains = interestDomains.stream()
+                .map(UserInterestDomain::getDomain)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<String, CareerPreference> preferenceMap = careerInterests.stream()
+                .collect(Collectors.toMap(
+                        uci -> uci.getCareer() != null ? uci.getCareer().getId() : "",
+                        UserCareerInterest::getPreference,
+                        (existing, replacement) -> replacement
+                ));
+
+        Map<String, Double> orientationScores = careerEvidenceService.computeOrientationScores(answers);
+
+        return UserCareerEvidence.builder()
+                .user(user)
+                .userSkillMap(userSkillMap)
+                .interestDomains(userInterestDomains)
+                .careerPreferences(preferenceMap)
+                .orientationScores(orientationScores)
+                .build();
+    }
+
+    public List<CareerMatchingProfile> buildCareerProfiles(List<Career> activeCareers) {
+        List<String> careerIds = activeCareers.stream().map(Career::getId).collect(Collectors.toList());
+        Map<String, List<CareerOrientationProfile>> orientationMap = careerOrientationProfileRepository
+                .findByCareerIdIn(careerIds).stream()
+                .collect(Collectors.groupingBy(cop -> cop.getCareer() != null ? cop.getCareer().getId() : ""));
+
+        Map<String, List<CareerEducationProfile>> educationMap = careerEducationProfileRepository
+                .findByCareerIdIn(careerIds).stream()
+                .collect(Collectors.groupingBy(cep -> cep.getCareer() != null ? cep.getCareer().getId() : ""));
+
+        Map<String, List<CareerTransferableRole>> transferableRoleMap = careerTransferableRoleRepository
+                .findByCareerIdIn(careerIds).stream()
+                .collect(Collectors.groupingBy(ctr -> ctr.getCareer() != null ? ctr.getCareer().getId() : ""));
+
+        List<CareerMatchingProfile> profiles = new ArrayList<>();
+        for (Career career : activeCareers) {
+            profiles.add(CareerMatchingProfile.builder()
+                    .career(career)
+                    .orientationProfiles(orientationMap.getOrDefault(career.getId(), Collections.emptyList()))
+                    .educationProfiles(educationMap.getOrDefault(career.getId(), Collections.emptyList()))
+                    .transferableRoles(transferableRoleMap.getOrDefault(career.getId(), Collections.emptyList()))
+                    .build());
+        }
+        return profiles;
     }
 }

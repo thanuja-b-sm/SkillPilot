@@ -11,8 +11,11 @@ import lombok.*;
 @Builder
 public class RoadmapGenerateRequest {
 
-    @Min(value = 6, message = "Roadmap duration must be at least 6 months")
-    @Max(value = 12, message = "Roadmap duration cannot exceed 12 months")
-    @Builder.Default
-    private Integer durationMonths = 6;
+    @Min(value = 3, message = "Duration must be at least 3 months")
+    @Max(value = 12, message = "Duration cannot exceed 12 months")
+    private Integer durationMonths;
+
+    @Min(value = 2, message = "Weekly hours must be at least 2")
+    @Max(value = 60, message = "Weekly hours cannot exceed 60")
+    private Integer weeklyHours;
 }
