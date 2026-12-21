@@ -9,23 +9,26 @@ import { Footer } from './components/Footer';
 import { ToastContainer } from './components/ToastContainer';
 
 // Page Components
-import { LandingPage } from './pages/LandingPage';
+import { HomePage } from './pages/HomePage';
 import { RegistrationPage } from './pages/RegistrationPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { CareerDiscoveryPage } from './pages/CareerDiscoveryPage';
 import { QuestionnairePage } from './pages/QuestionnairePage';
 import { CareerResultsPage } from './pages/CareerResultsPage';
 import { TargetCareerSelectionPage } from './pages/TargetCareerSelectionPage';
 import { SkillGapAnalysisPage } from './pages/SkillGapAnalysisPage';
 import { RoadmapPage } from './pages/RoadmapPage';
+import { SupportPage } from './pages/SupportPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { AiAssistantWidget } from './components/AiAssistantWidget';
 
 import { Compass } from 'lucide-react';
 
 const MainContent: React.FC = () => {
   const { activePage, isLoadingAuth } = useApp();
 
-  const isProtectedRoute = ['admin', 'profile', 'skill-gap', 'roadmap', 'target-selection'].includes(activePage);
+  const isProtectedRoute = ['profile', 'skill-gap', 'roadmap', 'target-selection', 'support'].includes(activePage);
 
   if (isLoadingAuth && isProtectedRoute) {
     return (
@@ -42,30 +45,46 @@ const MainContent: React.FC = () => {
   }
 
   return (
-    <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {activePage === 'landing' && <LandingPage />}
+    <main className={activePage === 'landing' ? 'flex-1 w-full overflow-x-hidden' : 'flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8'}>
+      {activePage === 'landing' && <HomePage />}
       {activePage === 'register' && <RegistrationPage />}
       {activePage === 'login' && <LoginPage />}
       {activePage === 'profile' && <ProfilePage />}
+      {activePage === 'discovery' && <CareerDiscoveryPage />}
       {activePage === 'questionnaire' && <QuestionnairePage />}
       {activePage === 'results' && <CareerResultsPage />}
       {activePage === 'target-selection' && <TargetCareerSelectionPage />}
       {activePage === 'skill-gap' && <SkillGapAnalysisPage />}
       {activePage === 'roadmap' && <RoadmapPage />}
-      {activePage === 'admin' && <AdminDashboardPage />}
+      {activePage === 'support' && <SupportPage />}
     </main>
+  );
+};
+
+const MainLayout: React.FC = () => {
+  const { activePage } = useApp();
+
+  // DEDICATED CONTROL PLANE: Admin Shell operates as an isolated full-viewport control center
+  if (activePage === 'admin') {
+    return <AdminDashboardPage />;
+  }
+
+  // STUDENT APPLICATION SHELL: Surrounded by normal navigation header and footer
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-blue-100 selection:text-blue-900">
+      <Header />
+      <MainContent />
+      <Footer />
+      <AiAssistantWidget />
+    </div>
   );
 };
 
 export default function App() {
   return (
     <AppProvider>
-      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-blue-100 selection:text-blue-900">
-        <Header />
-        <MainContent />
-        <Footer />
-        <ToastContainer />
-      </div>
+      <MainLayout />
+      <ToastContainer />
     </AppProvider>
   );
 }

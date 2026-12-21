@@ -1,525 +1,1731 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { 
   Map, 
   CheckCircle2, 
   Clock, 
   Sparkles, 
-  Printer, 
-  Share2, 
   ArrowRight,
   ShieldCheck,
-  Bot,
   Loader2,
   RefreshCw,
   Calendar,
-  Lock,
-  LogIn,
-  UserPlus,
   AlertTriangle,
   Edit3,
+  Award,
+  ChevronDown,
+  ChevronUp,
+  BookOpen,
+  Code,
+  Wrench,
+  Check,
+  MoveRight,
+  TrendingUp,
+  Target,
+  Layers,
+  Info,
   Sliders,
-  Award
+  X
 } from 'lucide-react';
-import { RoadmapMilestone } from '../types';
+import { 
+  CareerRoadmap, 
+  RoadmapPhase, 
+  RoadmapMilestone, 
+  RoadmapTask 
+} from '../types';
+import { roadmapApi } from '../services/api';
+import { LearningResourcesModal } from '../components/LearningResourcesModal';
+import { aiApi, AiStructuredResponse } from '../api/ai.api';
+import { AiExplanationModal } from '../components/AiExplanationModal';
+import { analytics } from '../services/analytics.service';
+
+import { useTargetCareer } from '../features/target/useTargetCareer';
 
 export const RoadmapPage: React.FC = () => {
   const { 
-    userRole,
     navigateTo,
-    activeRoadmap, 
-    selectedTargetCareer, 
-    aiEnhancing, 
-    enhanceRoadmapSummaryWithAI, 
+    userRole,
     showToast,
-    generateRoadmap,
-    isLoadingRoadmap,
-    userProfile,
-    token
+    userProfile
   } = useApp();
+  const { selectedTargetCareer } = useTargetCareer();
 
-  const [selectedDuration, setSelectedDuration] = useState<3 | 6 | 12>(6);
-  const [editingMilestoneId, setEditingMilestoneId] = useState<string | null>(null);
-  const [milestoneNotes, setMilestoneNotes] = useState<Record<string, string>>({});
-  const [isUpdatingProgress, setIsUpdatingProgress] = useState<Record<string, boolean>>({});
+  // AI Grounded Roadmap Explanation State
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiData, setAiData] = useState<AiStructuredResponse | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
 
-  const isGuest = userRole === 'guest';
-  const isAuthenticated = !!(token || localStorage.getItem('skillpilot_token'));
-
-  useEffect(() => {
-    if (activeRoadmap?.phases) {
-      const initialNotes: Record<string, string> = {};
-      activeRoadmap.phases.forEach(ms => {
-        if (ms.notes) initialNotes[ms.id] = ms.notes;
-      });
-      setMilestoneNotes(initialNotes);
-    }
-  }, [activeRoadmap]);
-
-  const handleUpdateMilestone = async (milestoneId: string, status: string, completionPercentage: number, notes?: string) => {
-    if (!activeRoadmap?.id) return;
-    setIsUpdatingProgress(prev => ({ ...prev, [milestoneId]: true }));
-    const currentToken = token || localStorage.getItem('skillpilot_token');
-    
+  const triggerRoadmapAiExplanation = async () => {
+    setAiModalOpen(true);
+    setAiLoading(true);
+    setAiError(null);
+    setAiData(null);
     try {
-      const res = await fetch(`/api/user/roadmaps/${activeRoadmap.id}/milestones/${milestoneId}/progress`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${currentToken}`
-        },
-        body: JSON.stringify({
-          status,
-          completionPercentage,
-          notes: notes !== undefined ? notes : milestoneNotes[milestoneId]
-        })
-      });
+      const res = await aiApi.explainRoadmap();
+      setAiData(res);
+    } catch (err: any) {
+      setAiError(err?.message || 'Failed to generate grounded roadmap explanation');
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
-      if (res.ok) {
-        const updatedMs: RoadmapMilestone = await res.json();
-        // Mutate local state activeRoadmap phases
-        if (activeRoadmap.phases) {
-          const idx = activeRoadmap.phases.findIndex(m => m.id === milestoneId);
-          if (idx !== -1) {
-            activeRoadmap.phases[idx] = updatedMs;
+  // Primary server state
+  const [roadmap, setRoadmap] = useState<CareerRoadmap | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isOperating, setIsOperating] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Generation & preferences config
+  const [selectedDuration, setSelectedDuration] = useState<3 | 6 | 12>(6);
+  const [selectedWeeklyHours, setSelectedWeeklyHours] = useState<number>(8);
+  const [isGenerating, setIsGenerating] = useState<boolean>(false);
+
+  // UI view state
+  const [activeWeekFilter, setActiveWeekFilter] = useState<'this_week' | 'next_week' | 'later' | 'all'>('this_week');
+  const [expandedPhases, setExpandedPhases] = useState<Record<string, boolean>>({});
+  const [expandedMilestones, setExpandedMilestones] = useState<Record<string, boolean>>({});
+  const [isRegenModalOpen, setIsRegenModalOpen] = useState<boolean>(false);
+  const [taskNoteModal, setTaskNoteModal] = useState<{ taskId: string; taskTitle: string; note: string } | null>(null);
+  const [taskMoveModal, setTaskMoveModal] = useState<{ taskId: string; taskTitle: string; currentWeek: number } | null>(null);
+  const [taskSkipModal, setTaskSkipModal] = useState<{ taskId: string; taskTitle: string; reason: string } | null>(null);
+  const [taskDeferModal, setTaskDeferModal] = useState<{ taskId: string; taskTitle: string; currentWeek: number; deferWeeks: number; reason: string } | null>(null);
+  const [moveWeekInput, setMoveWeekInput] = useState<number>(1);
+  const [activeResourceModal, setActiveResourceModal] = useState<{ taskId: string; taskTitle: string } | null>(null);
+
+  // Load authoritative roadmap from backend API
+  const fetchRoadmap = useCallback(async () => {
+    if (userRole === 'guest') {
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      analytics.pageView('roadmap');
+      const data = await roadmapApi.get();
+      setRoadmap(data);
+      if (data) {
+        analytics.roadmapView(data.id, data.careerId, data.progressPercentage);
+        setSelectedDuration((data.durationMonths as (3 | 6 | 12)) || 6);
+        setSelectedWeeklyHours(data.weeklyHours || 8);
+        // Expand first phase by default
+        if (data.phases && data.phases.length > 0) {
+          setExpandedPhases({ [data.phases[0].id]: true });
+          if (data.phases[0].milestones && data.phases[0].milestones.length > 0) {
+            setExpandedMilestones({ [data.phases[0].milestones[0].id]: true });
           }
         }
-        showToast(`Updated milestone "${updatedMs.phaseTitle}" progress (${updatedMs.completionPercentage}%)`, 'success');
-      } else {
-        showToast('Failed to persist milestone progress', 'error');
       }
     } catch (err) {
-      console.error('Error updating milestone progress:', err);
-      showToast('Error persisting milestone tracking to server', 'error');
+      // 404 means no roadmap exists yet for this user
+      setRoadmap(null);
     } finally {
-      setIsUpdatingProgress(prev => ({ ...prev, [milestoneId]: false }));
-      setEditingMilestoneId(null);
+      setIsLoading(false);
+    }
+  }, [userRole]);
+
+  useEffect(() => {
+    fetchRoadmap();
+  }, [fetchRoadmap]);
+
+  // Generate roadmap action
+  const handleGenerate = async (duration: number, weeklyHours: number) => {
+    if (!selectedTargetCareer) {
+      showToast('Please select your target career first.', 'warning');
+      navigateTo('target');
+      return;
+    }
+
+    setIsGenerating(true);
+    try {
+      const generated = await roadmapApi.generate(duration, weeklyHours);
+      setRoadmap(generated);
+      setIsRegenModalOpen(false);
+      showToast(`${duration}-month roadmap created successfully!`, 'success');
+      // Expand first phase
+      if (generated.phases && generated.phases.length > 0) {
+        setExpandedPhases({ [generated.phases[0].id]: true });
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to generate roadmap.', 'error');
+    } finally {
+      setIsGenerating(false);
     }
   };
 
-  const handlePrintExport = () => {
-    window.print();
-    showToast('Triggered print view', 'info');
-  };
+  // Toggle task completion with instant DB persistence
+  const handleToggleTask = async (task: RoadmapTask) => {
+    if (!roadmap || isOperating) return;
+    const isCompleted = task.status === 'COMPLETED';
+    setIsOperating(true);
 
-  const handleShare = async () => {
-    if (navigator.clipboard) {
-      await navigator.clipboard.writeText(window.location.href);
-      showToast('Roadmap link copied to clipboard!', 'success');
+    try {
+      const updated = await roadmapApi.completeTask(task.id, !isCompleted);
+      setRoadmap(updated);
+      showToast(
+        !isCompleted 
+          ? `Completed "${task.title}"!` 
+          : `Reopened "${task.title}".`,
+        'success'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to update task status.', 'error');
+    } finally {
+      setIsOperating(false);
     }
   };
 
-  if (!selectedTargetCareer) {
+  // Move task to another week
+  const handleMoveTask = async (taskId: string, targetWeek: number) => {
+    if (!roadmap || isOperating) return;
+    setIsOperating(true);
+
+    try {
+      const updated = await roadmapApi.moveTask(taskId, targetWeek);
+      setRoadmap(updated);
+      setTaskMoveModal(null);
+      showToast(`Task rescheduled to Week ${targetWeek}.`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to reschedule task.', 'error');
+    } finally {
+      setIsOperating(false);
+    }
+  };
+
+  // Save note on a task
+  const handleSaveNote = async () => {
+    if (!roadmap || !taskNoteModal || isOperating) return;
+    setIsOperating(true);
+
+    try {
+      const updated = await roadmapApi.addNoteToTask(taskNoteModal.taskId, taskNoteModal.note);
+      setRoadmap(updated);
+      setTaskNoteModal(null);
+      showToast('Learning note saved.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save note.', 'error');
+    } finally {
+      setIsOperating(false);
+    }
+  };
+
+  // Skip task action
+  const handleSkipTask = async () => {
+    if (!roadmap || !taskSkipModal || isOperating) return;
+    setIsOperating(true);
+    try {
+      const updated = await roadmapApi.skipTask(taskSkipModal.taskId, taskSkipModal.reason);
+      setRoadmap(updated);
+      setTaskSkipModal(null);
+      showToast('Task marked as skipped.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to skip task.', 'error');
+    } finally {
+      setIsOperating(false);
+    }
+  };
+
+  // Defer task action
+  const handleDeferTask = async () => {
+    if (!roadmap || !taskDeferModal || isOperating) return;
+    setIsOperating(true);
+    try {
+      const updated = await roadmapApi.deferTask(taskDeferModal.taskId, taskDeferModal.deferWeeks, taskDeferModal.reason);
+      setRoadmap(updated);
+      setTaskDeferModal(null);
+      showToast('Task deferred to later week.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to defer task.', 'error');
+    } finally {
+      setIsOperating(false);
+    }
+  };
+
+  // Adaptive Replan action
+  const handleReplan = async () => {
+    if (!roadmap || isOperating) return;
+    setIsOperating(true);
+    try {
+      const updated = await roadmapApi.replan();
+      setRoadmap(updated);
+      showToast('Roadmap adapted to latest skill evidence.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to replan roadmap.', 'error');
+    } finally {
+      setIsOperating(false);
+    }
+  };
+
+  // Toggle phase accordion
+  const togglePhase = (phaseId: string) => {
+    setExpandedPhases(prev => ({ ...prev, [phaseId]: !prev[phaseId] }));
+  };
+
+  // Toggle milestone accordion
+  const toggleMilestone = (milestoneId: string) => {
+    setExpandedMilestones(prev => ({ ...prev, [milestoneId]: !prev[milestoneId] }));
+  };
+
+  // Helper for task type badges
+  const getTaskTypeBadge = (type: string) => {
+    switch (type.toUpperCase()) {
+      case 'LEARN':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+            <BookOpen className="w-3 h-3" /> LEARN
+          </span>
+        );
+      case 'PRACTICE':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-violet-50 text-violet-700 border border-violet-200">
+            <Code className="w-3 h-3" /> PRACTICE
+          </span>
+        );
+      case 'BUILD':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <Wrench className="w-3 h-3" /> BUILD
+          </span>
+        );
+      case 'ASSESS':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+            <Target className="w-3 h-3" /> ASSESS
+          </span>
+        );
+      case 'REVIEW':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+            <Sparkles className="w-3 h-3" /> REVIEW
+          </span>
+        );
+      case 'VALIDATE':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+            <ShieldCheck className="w-3 h-3" /> VALIDATE
+          </span>
+        );
+      case 'REFLECT':
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+            <Sparkles className="w-3 h-3" /> REFLECT
+          </span>
+        );
+      default:
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+            {type}
+          </span>
+        );
+    }
+  };
+
+  // Helper for task execution status badges
+  const getTaskStatusBadge = (status: string) => {
+    switch (status.toUpperCase()) {
+      case 'COMPLETED':
+        return <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">COMPLETED</span>;
+      case 'OVERDUE':
+        return <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">OVERDUE</span>;
+      case 'SKIPPED':
+        return <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-300 border-dashed">SKIPPED</span>;
+      case 'DEFERRED':
+        return <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">DEFERRED</span>;
+      case 'OBSOLETE':
+        return <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-200 text-slate-600 border border-slate-300">GAP CLOSED</span>;
+      case 'IN_PROGRESS':
+        return <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">IN PROGRESS</span>;
+      default:
+        return null;
+    }
+  };
+
+  // Helper for priority badges
+  const getPriorityBadge = (priority: string) => {
+    switch (priority.toUpperCase()) {
+      case 'CRITICAL':
+        return <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200">CRITICAL</span>;
+      case 'HIGH':
+        return <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200">HIGH</span>;
+      case 'MEDIUM':
+        return <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-sky-50 text-sky-700 border border-sky-200">MEDIUM</span>;
+      default:
+        return <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-600 border border-slate-200">LOW</span>;
+    }
+  };
+
+  // Helper for on-track pill
+  const getOnTrackPill = (status?: string) => {
+    switch (status) {
+      case 'COMPLETED':
+        return (
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+            <Award className="w-3.5 h-3.5 text-emerald-700" /> Completed
+          </div>
+        );
+      case 'ON_TRACK':
+        return (
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> On Track
+          </div>
+        );
+      case 'ADAPTED':
+        return (
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+            <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> Plan Adapted
+          </div>
+        );
+      case 'AT_RISK':
+        return (
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-600" /> At Risk
+          </div>
+        );
+      case 'BEHIND':
+        return (
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+            <Clock className="w-3.5 h-3.5 text-rose-600" /> Behind Schedule
+          </div>
+        );
+      case 'STALE':
+        return (
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-700" /> Needs Replan
+          </div>
+        );
+      default:
+        return null;
+    }
+  };
+
+  // Current calendar week and flattened tasks for filtering
+  const currentCalendarWeek = roadmap?.currentCalendarWeek || 1;
+
+  const allTasks = useMemo(() => {
+    if (!roadmap || !roadmap.phases) return [];
+    const list: { task: RoadmapTask; milestone: RoadmapMilestone; phase: RoadmapPhase }[] = [];
+    roadmap.phases.forEach(phase => {
+      phase.milestones.forEach(milestone => {
+        milestone.tasks.forEach(task => {
+          list.push({ task, milestone, phase });
+        });
+      });
+    });
+    return list;
+  }, [roadmap]);
+
+  // Tasks for current focus (this week)
+  const thisWeekTasks = useMemo(() => {
+    return allTasks.filter(item => item.task.plannedWeek === currentCalendarWeek);
+  }, [allTasks, currentCalendarWeek]);
+
+  // Active milestone for current focus card
+  const activeFocusMilestone = useMemo(() => {
+    if (!roadmap || !roadmap.phases) return null;
+    for (const phase of roadmap.phases) {
+      for (const ms of phase.milestones) {
+        if (ms.status !== 'COMPLETED') {
+          return ms;
+        }
+      }
+    }
+    return roadmap.phases[0]?.milestones[0] || null;
+  }, [roadmap]);
+
+  // Filtered task list according to selected tab
+  const filteredTasks = useMemo(() => {
+    if (activeWeekFilter === 'this_week') {
+      return allTasks.filter(item => item.task.plannedWeek === currentCalendarWeek);
+    }
+    if (activeWeekFilter === 'next_week') {
+      return allTasks.filter(item => item.task.plannedWeek === currentCalendarWeek + 1);
+    }
+    if (activeWeekFilter === 'later') {
+      return allTasks.filter(item => item.task.plannedWeek > currentCalendarWeek + 1);
+    }
+    return allTasks;
+  }, [allTasks, activeWeekFilter, currentCalendarWeek]);
+
+  // Guest view
+  if (userRole === 'guest') {
     return (
-      <div className="max-w-2xl mx-auto my-12 p-8 bg-white rounded-3xl border border-slate-200 text-center space-y-4">
-        <Map className="w-12 h-12 text-slate-400 mx-auto" />
-        <h2 className="text-xl font-bold text-slate-900">No Target Career Selected</h2>
-        <p className="text-xs text-slate-500">Please choose a target career track first to generate your milestone roadmap.</p>
-        <button
-          onClick={() => navigateTo('results')}
-          className="px-5 py-2.5 bg-blue-600 text-white font-bold text-xs rounded-xl cursor-pointer"
+      <div className="max-w-xl mx-auto my-16 p-8 bg-white rounded-3xl border border-slate-200 text-center space-y-5 shadow-sm">
+        <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto">
+          <Map className="w-8 h-8" />
+        </div>
+        <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Sign in to use your roadmap</h2>
+        <p className="text-sm text-slate-600 leading-relaxed">
+          SkillPilot builds an ordered, capacity-aware learning plan from your committed target career and diagnostic skill gaps.
+        </p>
+        <button 
+          onClick={() => navigateTo('login')} 
+          className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl transition shadow-sm"
         >
-          View Ranked Career Matches
+          Sign In to Continue
         </button>
       </div>
     );
   }
 
-  const overallMilestonesCount = activeRoadmap?.phases?.length || 0;
-  const completedMilestonesCount = activeRoadmap?.phases?.filter(m => m.status === 'completed' || m.completionPercentage === 100).length || 0;
-  const overallProgressPercentage = overallMilestonesCount > 0 ? Math.round((completedMilestonesCount / overallMilestonesCount) * 100) : 0;
+  // Loading state
+  if (isLoading) {
+    return (
+      <div className="max-w-4xl mx-auto my-24 p-12 text-center space-y-4">
+        <Loader2 className="w-10 h-10 animate-spin text-blue-600 mx-auto" />
+        <p className="text-sm font-semibold text-slate-700">Loading your learning roadmap…</p>
+      </div>
+    );
+  }
+
+  // Empty state: No target career selected
+  if (!selectedTargetCareer) {
+    return (
+      <div className="max-w-2xl mx-auto my-16 p-10 bg-white rounded-3xl border border-slate-200 text-center space-y-6 shadow-sm">
+        <div className="w-16 h-16 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mx-auto">
+          <Target className="w-8 h-8" />
+        </div>
+        <div className="space-y-2">
+          <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Choose your career target first</h2>
+          <p className="text-sm text-slate-600 leading-relaxed max-w-lg mx-auto">
+            Your roadmap is an ordered, capacity-aware plan moving you toward the exact requirements of your chosen role. Select your committed target to begin.
+          </p>
+        </div>
+        <button 
+          onClick={() => navigateTo('target')} 
+          className="inline-flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl transition shadow-sm"
+        >
+          Choose My Target <ArrowRight className="w-4 h-4" />
+        </button>
+      </div>
+    );
+  }
+
+  // Empty state: Target selected, but no roadmap generated yet
+  if (!roadmap) {
+    const availableWeeks = selectedDuration == 3 ? 12 : (selectedDuration == 6 ? 24 : 52);
+    const totalAvailHours = availableWeeks * selectedWeeklyHours;
+    const plannedBufferHours = Math.floor(totalAvailHours * 0.85);
+
+    return (
+      <div className="max-w-3xl mx-auto my-12 p-8 md:p-12 bg-white rounded-3xl border border-slate-200 shadow-sm space-y-8">
+        <div className="text-center space-y-3">
+          <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto">
+            <Map className="w-8 h-8" />
+          </div>
+          <span className="inline-block px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+            Target: {selectedTargetCareer.title}
+          </span>
+          <h1 className="text-3xl font-extrabold text-slate-950 tracking-tight">Build Your Career Roadmap</h1>
+          <p className="text-sm text-slate-600 max-w-xl mx-auto leading-relaxed">
+            Your target career and diagnostic skill gaps are ready. Now configure your realistic weekly commitment to generate an actionable, phased learning plan.
+          </p>
+        </div>
+
+        {/* Configuration inputs */}
+        <div className="bg-slate-50/70 p-6 rounded-2xl border border-slate-200/80 space-y-6">
+          <div className="space-y-3">
+            <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+              1. Planned Roadmap Duration
+            </label>
+            <div className="grid grid-cols-3 gap-3">
+              {[
+                { months: 3, label: '3 Months', sub: '12 Weeks' },
+                { months: 6, label: '6 Months', sub: '24 Weeks (Recommended)' },
+                { months: 12, label: '12 Months', sub: '52 Weeks' }
+              ].map(opt => (
+                <button
+                  key={opt.months}
+                  type="button"
+                  onClick={() => setSelectedDuration(opt.months as 3 | 6 | 12)}
+                  className={`p-4 rounded-xl border text-left transition ${
+                    selectedDuration === opt.months
+                      ? 'border-blue-600 bg-white ring-2 ring-blue-500/20 shadow-xs'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <p className="font-bold text-sm text-slate-900">{opt.label}</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{opt.sub}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+              2. Realistic Weekly Learning Commitment
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[
+                { hours: 4, label: 'Light', desc: '3–5 hrs/week' },
+                { hours: 8, label: 'Steady', desc: '5–10 hrs/week' },
+                { hours: 15, label: 'Intensive', desc: '10–20 hrs/week' },
+                { hours: 25, label: 'Full Focus', desc: '20+ hrs/week' }
+              ].map(opt => (
+                <button
+                  key={opt.hours}
+                  type="button"
+                  onClick={() => setSelectedWeeklyHours(opt.hours)}
+                  className={`p-3.5 rounded-xl border text-left transition ${
+                    selectedWeeklyHours === opt.hours
+                      ? 'border-blue-600 bg-white ring-2 ring-blue-500/20 shadow-xs'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <p className="font-bold text-sm text-slate-900">{opt.label}</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{opt.desc}</p>
+                  <p className="text-[11px] font-semibold text-blue-600 mt-1">{opt.hours} hrs/wk</p>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Capacity preview */}
+          <div className="p-4 bg-blue-50/60 rounded-xl border border-blue-200/60 flex items-start gap-3">
+            <Info className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
+            <div className="text-xs text-blue-900 leading-relaxed">
+              <span className="font-bold">Capacity Model: </span>
+              {availableWeeks} weeks × {selectedWeeklyHours} hrs/week = <span className="font-bold">{totalAvailHours} total hours</span>. 
+              SkillPilot schedules <span className="font-bold">{plannedBufferHours} hours</span> (85% capacity), reserving a 15% realistic buffer for review, catch-up, and life interruptions.
+            </div>
+          </div>
+        </div>
+
+        <button
+          onClick={() => handleGenerate(selectedDuration, selectedWeeklyHours)}
+          disabled={isGenerating}
+          className="w-full py-4 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-extrabold text-sm rounded-xl transition shadow-sm flex items-center justify-center gap-2"
+        >
+          {isGenerating ? (
+            <>
+              <Loader2 className="w-5 h-5 animate-spin" />
+              <span>Generating Deterministic Roadmap…</span>
+            </>
+          ) : (
+            <>
+              <span>Generate My Roadmap</span>
+              <ArrowRight className="w-5 h-5" />
+            </>
+          )}
+        </button>
+      </div>
+    );
+  }
+
+  // 100% Completed State Banner
+  const isAllCompleted = roadmap.progressPercentage === 100;
 
   return (
-    <div className="relative max-w-5xl mx-auto pb-16">
-      <div className={`space-y-8 text-left transition-all duration-300 ${
-        isGuest ? 'filter blur-md select-none pointer-events-none opacity-40 max-h-[75vh] overflow-hidden' : ''
-      }`}>
-        
-        {/* Stale Roadmap Warning Banner */}
-        {activeRoadmap?.isStale && (
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
-              <div>
-                <span className="font-bold">Roadmap Context Stale Notice</span>
-                <p className="text-amber-800 text-[11px]">Your skills or profile information changed since this roadmap was generated.</p>
-              </div>
+    <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
+      {/* STALE ROADMAP WARNING BANNER */}
+      {roadmap.isStale && (
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-sm text-amber-900">Your profile or target changed since this plan was created</p>
+              <p className="text-xs text-amber-800 mt-0.5">
+                {roadmap.staleReason || "Your skill evidence or target career changed. This roadmap may not reflect your current priorities."}
+              </p>
             </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
             <button
-              onClick={() => generateRoadmap(selectedDuration)}
-              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shrink-0 transition-colors"
+              onClick={() => navigateTo('gap-analysis')}
+              className="px-3.5 py-2 bg-white text-amber-900 border border-amber-300 hover:bg-amber-100 font-bold text-xs rounded-xl transition"
             >
-              Update Roadmap Now
+              Review Skill Gaps
+            </button>
+            <button
+              onClick={() => setIsRegenModalOpen(true)}
+              className="px-3.5 py-2 bg-amber-600 text-white hover:bg-amber-700 font-bold text-xs rounded-xl transition"
+            >
+              Regenerate Plan
             </button>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Roadmap Duration & Generation Controls */}
-        {isAuthenticated && (
-          <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-md">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* NEXT BEST ACTION INTERACTIVE BANNER */}
+      {roadmap.nextBestAction && (
+        <div className="p-5 rounded-3xl border transition shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-blue-50/90 via-indigo-50/50 to-white border-blue-200/90">
+          <div className="flex items-start gap-3.5">
+            <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 px-2.5 py-0.5 rounded-md border border-blue-200">
+                  NEXT BEST ACTION
+                </span>
+                <span className="text-xs font-semibold text-slate-500">
+                  {roadmap.nextBestAction.actionType.replace(/_/g, ' ')}
+                </span>
+              </div>
+              <h3 className="text-base font-extrabold text-slate-900 mt-1">
+                {roadmap.nextBestAction.title}
+              </h3>
+              <p className="text-xs text-slate-600 mt-0.5 leading-relaxed max-w-2xl">
+                {roadmap.nextBestAction.description}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 sm:self-center">
+            {roadmap.nextBestAction.actionType === 'REGENERATE_ROADMAP' && (
+              <button
+                onClick={handleReplan}
+                disabled={isOperating}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition"
+              >
+                Replan Roadmap Now
+              </button>
+            )}
+            {roadmap.nextBestAction.actionType === 'RESCHEDULE' && (
+              <button
+                onClick={() => setActiveWeekFilter('all')}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition"
+              >
+                Review Overdue Tasks
+              </button>
+            )}
+            {(roadmap.nextBestAction.actionType === 'START_TASK' || roadmap.nextBestAction.actionType === 'CONTINUE_TASK') && (
+              <button
+                onClick={() => {
+                  if (roadmap.nextBestAction?.targetTaskId) {
+                    const target = allTasks.find(t => t.task.id === roadmap.nextBestAction?.targetTaskId);
+                    if (target) {
+                      handleToggleTask(target.task);
+                    }
+                  } else if (roadmap.currentFocus) {
+                    const target = allTasks.find(t => t.task.id === roadmap.currentFocus?.taskId);
+                    if (target) {
+                      handleToggleTask(target.task);
+                    }
+                  }
+                }}
+                disabled={isOperating}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition flex items-center gap-1.5"
+              >
+                <Check className="w-3.5 h-3.5 stroke-[3]" /> Mark Completed
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ROADMAP HERO SECTION */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 p-6 md:p-8 shadow-sm space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                Target: {roadmap.careerTitle}
+              </span>
+              {getOnTrackPill(roadmap.adaptiveStatus || roadmap.onTrackStatus)}
+              <span className="text-xs font-semibold text-slate-500">
+                Week {currentCalendarWeek} of {roadmap.durationWeeks}
+              </span>
+            </div>
+            <h1 className="text-3xl font-extrabold text-slate-950 tracking-tight">
+              My Career Roadmap
+            </h1>
+            <p className="text-sm text-slate-600">
+              Ordered, capacity-aware learning plan toward benchmark readiness in <span className="font-semibold text-slate-800">{roadmap.careerTitle}</span>.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={triggerRoadmapAiExplanation}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer"
+              title="Explain roadmap milestones and focus with AI"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-cyan-200" /> Explain Roadmap with AI
+            </button>
+            <button
+              onClick={handleReplan}
+              disabled={isOperating}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs rounded-xl border border-indigo-200 transition cursor-pointer"
+              title="Adapt roadmap to updated skill assessments"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> Adapt Plan
+            </button>
+            <button
+              onClick={() => setIsRegenModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl transition cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Regenerate Plan
+            </button>
+            <button
+              onClick={() => navigateTo('gap-analysis')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs rounded-xl border border-blue-200 transition cursor-pointer"
+            >
+              <Target className="w-3.5 h-3.5" /> View Skill Gaps
+            </button>
+          </div>
+        </div>
+
+        {/* Hero KPI Metrics */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
+          <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Duration</p>
+            <p className="text-xl font-black text-slate-900 mt-1">{roadmap.durationMonths} Months</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">{roadmap.durationWeeks} planned weeks</p>
+          </div>
+          <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Weekly Commitment</p>
+            <p className="text-xl font-black text-slate-900 mt-1">{roadmap.weeklyHours} hrs/wk</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Planned capacity: {roadmap.weeklyCapacityHours ?? 6.8} hrs/wk</p>
+          </div>
+          <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Planned Effort</p>
+            <p className="text-xl font-black text-slate-900 mt-1">{roadmap.plannedHours} hrs</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Planning budget: {roadmap.planningBudgetHours ?? 163.2} hrs</p>
+          </div>
+          <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Overall Progress</p>
+            <p className="text-xl font-black text-emerald-600 mt-1">{roadmap.progressPercentage}%</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">{roadmap.completedTasksCount} / {roadmap.totalTasksCount} tasks</p>
+          </div>
+        </div>
+
+        {/* Visual Progress Bar */}
+        <div className="space-y-2 pt-1">
+          <div className="flex justify-between items-center text-xs font-semibold text-slate-700">
+            <span>Roadmap Completion</span>
+            <span className="font-bold text-slate-900">{roadmap.progressPercentage}% ({roadmap.completedHours} / {roadmap.plannedHours} hours)</span>
+          </div>
+          <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+            <div 
+              className="h-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-500 rounded-full"
+              style={{ width: `${Math.max(2, roadmap.progressPercentage || 0)}%` }}
+            />
+          </div>
+          <p className="text-xs text-slate-600 italic">
+            {roadmap.onTrackMessage}
+          </p>
+        </div>
+      </div>
+
+      {/* 100% COMPLETED CELEBRATION CARD */}
+      {isAllCompleted && (
+        <div className="p-8 bg-gradient-to-br from-emerald-500 to-teal-700 text-white rounded-3xl shadow-md text-center space-y-4">
+          <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center mx-auto backdrop-blur-xs">
+            <Award className="w-8 h-8 text-white" />
+          </div>
+          <h2 className="text-3xl font-black tracking-tight">Roadmap Complete!</h2>
+          <p className="text-emerald-100 text-sm max-w-xl mx-auto">
+            You have satisfied all planned learning milestones and practical tasks for <span className="font-bold text-white">{roadmap.careerTitle}</span>!
+          </p>
+          <div className="flex items-center justify-center gap-3 pt-2">
+            <button
+              onClick={() => navigateTo('gap-analysis')}
+              className="px-6 py-3 bg-white text-emerald-900 font-bold text-xs rounded-xl shadow-xs hover:bg-emerald-50 transition"
+            >
+              Reassess Skill Gaps
+            </button>
+            <button
+              onClick={() => navigateTo('matches')}
+              className="px-6 py-3 bg-emerald-900/60 hover:bg-emerald-900 text-white font-bold text-xs rounded-xl transition"
+            >
+              Review Career Matches
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* AUTHORITATIVE CURRENT FOCUS SPOTLIGHT */}
+      {roadmap.currentFocus && (
+        <div className="p-6 md:p-8 rounded-3xl bg-gradient-to-br from-slate-900 via-slate-850 to-blue-950 text-white shadow-md space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-500/30 text-blue-300 border border-blue-400/30">
+                CURRENT PRIORITY · WEEK {roadmap.currentFocus.plannedWeek}
+              </span>
+              <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-white/10 text-slate-200">
+                {roadmap.currentFocus.taskType}
+              </span>
+              {roadmap.currentFocus.skillName && (
+                <span className="text-xs font-semibold text-slate-300">
+                  Target Skill: <strong className="text-white">{roadmap.currentFocus.skillName}</strong>
+                </span>
+              )}
+            </div>
+            <span className="text-xs font-bold bg-white/10 text-blue-200 px-3 py-1 rounded-xl">
+              ~{roadmap.currentFocus.estimatedHours} hrs planned
+            </span>
+          </div>
+
+          <div>
+            <h3 className="text-2xl font-black tracking-tight text-white">
+              {roadmap.currentFocus.taskTitle}
+            </h3>
+            <p className="text-xs text-slate-300 mt-1 font-medium">
+              Milestone: {roadmap.currentFocus.milestoneTitle}
+            </p>
+          </div>
+
+          {/* WHY THIS MATTERS */}
+          {roadmap.currentFocus.whyThisMatters && (
+            <div className="p-3.5 bg-white/10 rounded-2xl border border-white/15 text-xs text-blue-100 flex items-start gap-2.5">
+              <Info className="w-4 h-4 text-blue-300 shrink-0 mt-0.5" />
               <div>
-                <h2 className="text-base font-bold text-slate-950 flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-blue-600" /> Duration & Planning Strategy
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Select roadmap duration (3, 6, or 12 months) and generate a tailored milestone plan.
-                </p>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200">
-                  <button
-                    onClick={() => setSelectedDuration(3)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      selectedDuration === 3 ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    3 Mo (Rapid)
-                  </button>
-                  <button
-                    onClick={() => setSelectedDuration(6)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      selectedDuration === 6 ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    6 Mo (Standard)
-                  </button>
-                  <button
-                    onClick={() => setSelectedDuration(12)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      selectedDuration === 12 ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    12 Mo (Mastery)
-                  </button>
-                </div>
-                <button
-                  onClick={() => generateRoadmap(selectedDuration)}
-                  disabled={isLoadingRoadmap}
-                  className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-2 disabled:opacity-60 cursor-pointer"
-                >
-                  {isLoadingRoadmap ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-                  <span>{isLoadingRoadmap ? 'Generating…' : 'Generate Roadmap'}</span>
-                </button>
+                <span className="font-bold text-white">Why This Priority Matters: </span>
+                {roadmap.currentFocus.whyThisMatters}
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Loading State */}
-        {isLoadingRoadmap && (
-          <div className="bg-white rounded-3xl p-12 border border-slate-200/90 shadow-md flex flex-col items-center justify-center gap-4">
-            <Loader2 className="w-10 h-10 text-blue-600 animate-spin" />
-            <p className="text-sm font-semibold text-slate-600">Generating {selectedDuration}-month milestone roadmap…</p>
-            <p className="text-xs text-slate-400">The backend engine is calculating skill gap priorities and phase timelines.</p>
-          </div>
-        )}
-
-        {/* Roadmap Content */}
-        {!isLoadingRoadmap && activeRoadmap && (
-          <>
-            {/* Top Header Card & Progress */}
-            <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-md space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-100">
-                      {activeRoadmap.overallTimeline || `${selectedDuration} Months Roadmap`}
-                    </span>
-                    <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5" /> Database Authoritative
-                    </span>
-                  </div>
-                  <h1 className="text-2xl font-bold text-slate-950 mt-1">Target Roadmap: {selectedTargetCareer.title}</h1>
-                  <p className="text-xs text-slate-500 font-medium">
-                    Calculated Overall Readiness: {activeRoadmap.overallReadiness}% | Progress: {completedMilestonesCount} / {overallMilestonesCount} Stages Completed
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={handlePrintExport}
-                    className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Printer className="w-4 h-4" /> Print
-                  </button>
-                  <button
-                    onClick={handleShare}
-                    className="px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Share2 className="w-4 h-4" /> Share
-                  </button>
-                </div>
-              </div>
-
-              {/* Progress Meter Bar */}
-              <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold">
-                  <span className="text-slate-800 flex items-center gap-1.5">
-                    <Award className="w-4 h-4 text-blue-600" /> Roadmap Execution Progress
-                  </span>
-                  <span className="text-blue-700">{overallProgressPercentage}%</span>
-                </div>
-                <div className="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-blue-600 rounded-full transition-all duration-500"
-                    style={{ width: `${overallProgressPercentage}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* AI Narrative Support Panel */}
-              <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 rounded-2xl p-5 text-white space-y-3 shadow-lg border border-slate-800">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Bot className="w-4 h-4 text-blue-400" />
-                    <span className="text-xs font-bold uppercase tracking-wider text-blue-300">
-                      AI Narrative Summary (Gemini 3.6 Flash)
-                    </span>
-                  </div>
-
-                  <button
-                    onClick={enhanceRoadmapSummaryWithAI}
-                    disabled={aiEnhancing}
-                    className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-xl transition-all flex items-center gap-1.5 shadow-2xs disabled:opacity-50 cursor-pointer"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-blue-300 animate-spin-slow" />
-                    <span>{aiEnhancing ? 'Enhancing...' : 'Polish Wording'}</span>
-                  </button>
-                </div>
-
-                <p className="text-xs text-slate-200 leading-relaxed bg-slate-800/60 p-3.5 rounded-xl border border-slate-700/60">
-                  {activeRoadmap.aiExplanation || 'Click "Polish Wording" to generate an AI explanation for this roadmap.'}
-                </p>
-              </div>
+          {/* UNLOCKS DOWNSTREAM SKILLS */}
+          {roadmap.currentFocus.unblocksSkills && roadmap.currentFocus.unblocksSkills.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-slate-300 font-semibold">Unlocks downstream:</span>
+              {roadmap.currentFocus.unblocksSkills.map((sk, idx) => (
+                <span key={idx} className="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold text-xs flex items-center gap-1">
+                  🔓 {sk}
+                </span>
+              ))}
             </div>
+          )}
 
-            {/* Phased Milestone Timeline */}
-            <div className="space-y-6">
-              <h2 className="text-lg font-bold text-slate-950 flex items-center gap-2">
-                <Clock className="w-5 h-5 text-blue-600" /> Phased Milestone Sequence & Interactive Progress Tracking
-              </h2>
+          {/* ACTION BUTTONS */}
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <button
+              onClick={() => {
+                const t = allTasks.find(item => item.task.id === roadmap.currentFocus?.taskId);
+                if (t) handleToggleTask(t.task);
+              }}
+              disabled={isOperating}
+              className="px-5 py-2.5 bg-blue-500 hover:bg-blue-600 text-white font-extrabold text-xs rounded-xl shadow-xs transition flex items-center gap-1.5"
+            >
+              <Check className="w-4 h-4 stroke-[3]" /> Mark Completed
+            </button>
+            <button
+              onClick={() => setTaskNoteModal({ taskId: roadmap.currentFocus!.taskId, taskTitle: roadmap.currentFocus!.taskTitle, note: '' })}
+              className="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl transition flex items-center gap-1.5"
+            >
+              <Edit3 className="w-3.5 h-3.5" /> Add Note
+            </button>
+            <button
+              onClick={() => setTaskDeferModal({ taskId: roadmap.currentFocus!.taskId, taskTitle: roadmap.currentFocus!.taskTitle, currentWeek: roadmap.currentFocus!.plannedWeek, deferWeeks: 1, reason: '' })}
+              className="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-amber-200 font-bold text-xs rounded-xl transition"
+            >
+              Defer Task
+            </button>
+            <button
+              onClick={() => setTaskSkipModal({ taskId: roadmap.currentFocus!.taskId, taskTitle: roadmap.currentFocus!.taskTitle, reason: '' })}
+              className="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-slate-300 font-bold text-xs rounded-xl transition"
+            >
+              Skip Task
+            </button>
+          </div>
+        </div>
+      )}
 
-              <div className="space-y-6">
-                {activeRoadmap.phases.map((phase, idx) => {
-                  const isDone = phase.status === 'completed' || phase.completionPercentage === 100;
-                  const isInProgress = phase.status === 'in_progress' || (phase.completionPercentage && phase.completionPercentage > 0 && phase.completionPercentage < 100);
-                  const isUpdating = isUpdatingProgress[phase.id];
-                  const isEditingNote = editingMilestoneId === phase.id;
+      {/* WEEKLY SCHEDULE & TASKS LIST */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 p-6 md:p-8 shadow-sm space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-200">
+                THIS WEEK · WEEK {currentCalendarWeek}
+              </span>
+              <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200">
+                This week: {roadmap.weeklyPlannedHours ?? 0} / {roadmap.weeklyCapacityHours ?? 6.8} planned hours ({roadmap.weeklyUtilization ?? 0}%)
+              </span>
+            </div>
+            <h2 className="text-2xl font-bold text-slate-950 tracking-tight">
+              Tasks Scheduled for Week {currentCalendarWeek}
+            </h2>
+          </div>
+          {activeFocusMilestone && (
+            <div className="text-right sm:text-right">
+              <span className="text-xs font-semibold text-slate-500 block">Active Milestone</span>
+              <span className="text-sm font-bold text-slate-900">{activeFocusMilestone.title}</span>
+            </div>
+          )}
+        </div>
 
-                  return (
-                    <div
-                      key={phase.id}
-                      className={`bg-white rounded-3xl p-6 sm:p-8 border transition-all space-y-5 ${
-                        isDone
-                          ? 'border-emerald-200 bg-emerald-50/10 shadow-xs'
-                          : isInProgress
-                          ? 'border-blue-500 ring-2 ring-blue-500/20 shadow-md'
-                          : 'border-slate-200/90 shadow-xs'
-                      }`}
-                    >
-                      {/* Header Row */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-bold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded-md border border-slate-200">
-                              {phase.monthRange}
-                            </span>
-                            <span className={`text-xs font-bold px-2.5 py-0.5 rounded-md border ${
-                              isDone 
-                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200' 
-                                : isInProgress
-                                ? 'bg-blue-50 text-blue-800 border-blue-200'
-                                : 'bg-slate-100 text-slate-600 border-slate-200'
-                            }`}>
-                              {isDone ? 'Completed ✓' : isInProgress ? 'In Progress' : 'Not Started'}
-                            </span>
-                            
-                            {/* Traceability Badges */}
-                            {phase.targetSkillId && (
-                              <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
-                                Traceability: {phase.targetSkillId} (Lvl {phase.currentLevel ?? 0} → {phase.requiredLevel ?? 1})
-                              </span>
-                            )}
-                            {phase.gapSeverity && (
-                              <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded-md uppercase ${
-                                phase.gapSeverity === 'CRITICAL' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'
-                              }`}>
-                                {phase.gapSeverity} Gap
-                              </span>
-                            )}
-                          </div>
+        {thisWeekTasks.length === 0 ? (
+          <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-300 space-y-3">
+            <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
+            <p className="font-bold text-sm text-slate-800">No pending tasks scheduled for Week {currentCalendarWeek}!</p>
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
+              You are ahead of schedule for this week. You can move ahead to next week's tasks or review previous implementations.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {thisWeekTasks.map(({ task, milestone }) => (
+              <div 
+                key={task.id}
+                className={`p-4 rounded-2xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                  task.status === 'COMPLETED'
+                    ? 'bg-slate-50/70 border-slate-200 opacity-80'
+                    : task.status === 'OVERDUE'
+                    ? 'bg-rose-50/40 border-rose-200/80 shadow-xs'
+                    : task.status === 'OBSOLETE'
+                    ? 'bg-slate-100/60 border-slate-200 opacity-60'
+                    : 'bg-white border-slate-200/90 shadow-xs hover:border-blue-300'
+                }`}
+              >
+                <div className="flex items-start gap-3.5">
+                  <button
+                    onClick={() => handleToggleTask(task)}
+                    disabled={isOperating || task.status === 'OBSOLETE'}
+                    className={`mt-0.5 w-6 h-6 rounded-lg border flex items-center justify-center transition shrink-0 ${
+                      task.status === 'COMPLETED'
+                        ? 'bg-emerald-600 border-emerald-600 text-white'
+                        : task.status === 'OBSOLETE'
+                        ? 'bg-slate-200 border-slate-300 text-slate-400 cursor-not-allowed'
+                        : 'border-slate-300 hover:border-blue-500 bg-white'
+                    }`}
+                  >
+                    {task.status === 'COMPLETED' && <Check className="w-4 h-4 stroke-[3]" />}
+                  </button>
 
-                          <h3 className="text-lg font-bold text-slate-950">{phase.phaseTitle}</h3>
-                          <p className="text-xs font-semibold text-blue-600">Focus Area: {phase.focusArea}</p>
-                        </div>
-
-                        <div className="w-8 h-8 rounded-full bg-slate-900 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                          0{phase.phaseOrder || idx + 1}
-                        </div>
-                      </div>
-
-                      {/* Goals List */}
-                      <div className="space-y-2 pt-2">
-                        <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Milestone Objectives:</h4>
-                        <ul className="space-y-2 text-xs text-slate-800">
-                          {phase.goals.map((goal, gIdx) => (
-                            <li key={gIdx} className="flex items-start gap-2.5 p-2 bg-slate-50 rounded-xl border border-slate-200/60">
-                              <CheckCircle2 className={`w-4 h-4 shrink-0 mt-0.5 ${isDone ? 'text-emerald-600' : 'text-slate-400'}`} />
-                              <span>{goal}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-
-                      {/* Interactive Progress Tracking Toolbar */}
-                      <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3 text-xs">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <span className="font-bold text-slate-800">Stage Status & Completion:</span>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={isUpdating}
-                              onClick={() => handleUpdateMilestone(phase.id, 'not_started', 0)}
-                              className={`px-3 py-1.5 rounded-xl font-bold transition-all ${
-                                phase.status === 'not_started' ? 'bg-slate-800 text-white' : 'bg-white text-slate-700 border border-slate-200'
-                              }`}
-                            >
-                              Not Started
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isUpdating}
-                              onClick={() => handleUpdateMilestone(phase.id, 'in_progress', 50)}
-                              className={`px-3 py-1.5 rounded-xl font-bold transition-all ${
-                                phase.status === 'in_progress' ? 'bg-blue-600 text-white' : 'bg-white text-slate-700 border border-slate-200'
-                              }`}
-                            >
-                              In Progress
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isUpdating}
-                              onClick={() => handleUpdateMilestone(phase.id, 'completed', 100)}
-                              className={`px-3 py-1.5 rounded-xl font-bold transition-all ${
-                                phase.status === 'completed' ? 'bg-emerald-600 text-white' : 'bg-white text-slate-700 border border-slate-200'
-                              }`}
-                            >
-                              Completed ✓
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Completion Percentage Slider */}
-                        <div className="space-y-1 pt-1">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-semibold text-slate-600">Completion %</span>
-                            <span className="font-extrabold text-blue-700">{phase.completionPercentage || 0}%</span>
-                          </div>
-                          <input
-                            type="range"
-                            min="0"
-                            max="100"
-                            step="10"
-                            value={phase.completionPercentage || 0}
-                            onChange={e => handleUpdateMilestone(phase.id, parseInt(e.target.value) === 100 ? 'completed' : 'in_progress', parseInt(e.target.value))}
-                            className="w-full accent-blue-600 cursor-pointer"
-                          />
-                        </div>
-
-                        {/* Notes Section */}
-                        <div className="pt-2 border-t border-slate-200">
-                          {isEditingNote ? (
-                            <div className="space-y-2">
-                              <textarea
-                                rows={2}
-                                value={milestoneNotes[phase.id] || ''}
-                                onChange={e => setMilestoneNotes({ ...milestoneNotes, [phase.id]: e.target.value })}
-                                placeholder="Add personal notes or links for this milestone..."
-                                className="w-full p-2 bg-white border border-slate-300 rounded-xl text-xs"
-                              />
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateMilestone(phase.id, phase.status, phase.completionPercentage || 0, milestoneNotes[phase.id])}
-                                  className="px-3 py-1 bg-blue-600 text-white text-[11px] font-bold rounded-lg"
-                                >
-                                  Save Note
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingMilestoneId(null)}
-                                  className="px-3 py-1 bg-slate-200 text-slate-700 text-[11px] font-semibold rounded-lg"
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="flex items-center justify-between">
-                              <p className="text-[11px] text-slate-600 italic">
-                                {phase.notes ? `Note: "${phase.notes}"` : 'No personal notes recorded.'}
-                              </p>
-                              <button
-                                type="button"
-                                onClick={() => setEditingMilestoneId(phase.id)}
-                                className="text-[11px] text-blue-600 font-bold hover:underline flex items-center gap-1"
-                              >
-                                <Edit3 className="w-3 h-3" /> {phase.notes ? 'Edit Note' : 'Add Note'}
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {getTaskTypeBadge(task.taskType)}
+                      {getTaskStatusBadge(task.status)}
+                      <span className="text-xs font-semibold text-slate-500">{milestone.title}</span>
                     </div>
-                  );
-                })}
+                    <p className={`text-sm font-bold ${task.status === 'COMPLETED' || task.status === 'OBSOLETE' ? 'line-through text-slate-500' : 'text-slate-900'}`}>
+                      {task.title}
+                    </p>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {task.description}
+                    </p>
+                    {task.note && (
+                      <div className="mt-2 text-xs bg-amber-50 text-amber-900 p-2 rounded-lg border border-amber-200 flex items-start gap-2">
+                        <Edit3 className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                        <span><strong className="font-semibold">Note:</strong> {task.note}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 sm:self-center shrink-0">
+                  <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
+                    ~{task.estimatedHours} hrs
+                  </span>
+                  <button
+                    onClick={() => setActiveResourceModal({ taskId: task.id, taskTitle: task.title })}
+                    className="px-2.5 py-1 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200 transition flex items-center gap-1 cursor-pointer"
+                    title="Recommended learning resources"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>Resources</span>
+                  </button>
+                  <button
+                    onClick={() => setTaskNoteModal({ taskId: task.id, taskTitle: task.title, note: task.note || '' })}
+                    className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition"
+                    title="Add learning note"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                  </button>
+                  {task.status !== 'COMPLETED' && task.status !== 'OBSOLETE' && (
+                    <>
+                      <button
+                        onClick={() => {
+                          setTaskMoveModal({ taskId: task.id, taskTitle: task.title, currentWeek: task.plannedWeek });
+                          setMoveWeekInput(task.plannedWeek + 1);
+                        }}
+                        className="px-2.5 py-1 text-xs font-bold text-blue-700 hover:bg-blue-50 rounded-lg border border-blue-200 transition flex items-center gap-1"
+                        title="Move to another week"
+                      >
+                        <MoveRight className="w-3 h-3" /> Move
+                      </button>
+                      <button
+                        onClick={() => setTaskDeferModal({ taskId: task.id, taskTitle: task.title, currentWeek: task.plannedWeek, deferWeeks: 1, reason: '' })}
+                        className="px-2.5 py-1 text-xs font-bold text-amber-700 hover:bg-amber-50 rounded-lg border border-amber-200 transition"
+                        title="Defer task"
+                      >
+                        Defer
+                      </button>
+                      <button
+                        onClick={() => setTaskSkipModal({ taskId: task.id, taskTitle: task.title, reason: '' })}
+                        className="px-2.5 py-1 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg border border-slate-200 transition"
+                        title="Skip task"
+                      >
+                        Skip
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
-          </>
+            ))}
+          </div>
         )}
       </div>
 
-      {/* Guest Lock Overlay */}
-      {isGuest && (
-        <div className="absolute inset-0 z-30 flex items-start sm:items-center justify-center p-4 pt-16 sm:pt-0">
-          <div className="max-w-md w-full bg-white/95 backdrop-blur-md rounded-3xl p-8 border border-slate-200/90 shadow-2xl text-center space-y-6">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center mx-auto shadow-lg shadow-blue-500/30">
-              <Lock className="w-8 h-8" />
-            </div>
+      {/* WEEKLY PLAN & TASKS EXPLORER */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 p-6 md:p-8 shadow-sm space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <h2 className="text-xl font-bold text-slate-950 tracking-tight">Weekly Action Plan</h2>
+            <p className="text-xs text-slate-500 mt-0.5">Filter tasks across your learning horizon</p>
+          </div>
 
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-3 py-1 rounded-full uppercase tracking-wider border border-blue-100">
-                Restricted Access
-              </span>
-              <h2 className="text-2xl font-extrabold text-slate-950 pt-1">Sign In Required</h2>
-              <p className="text-xs text-slate-600 leading-relaxed font-normal">
-                Personalized 3, 6, and 12 month execution roadmaps, milestone tracking persistence, and notes are reserved for signed-in members.
-              </p>
-            </div>
-
-            <div className="space-y-3 pt-2">
+          {/* Filter tabs */}
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
+            {[
+              { id: 'this_week', label: `This Week (${thisWeekTasks.length})` },
+              { id: 'next_week', label: 'Next Week' },
+              { id: 'later', label: 'Later Weeks' },
+              { id: 'all', label: `All (${allTasks.length})` }
+            ].map(tab => (
               <button
-                onClick={() => navigateTo('login')}
-                className="w-full py-3.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 group cursor-pointer"
+                key={tab.id}
+                onClick={() => setActiveWeekFilter(tab.id as any)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  activeWeekFilter === tab.id
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
               >
-                <LogIn className="w-4 h-4" />
-                <span>Sign In to Access Roadmap</span>
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                {tab.label}
               </button>
+            ))}
+          </div>
+        </div>
 
-              <button
-                onClick={() => navigateTo('register')}
-                className="w-full py-3.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm rounded-xl transition-all border border-slate-200 flex items-center justify-center gap-2 cursor-pointer"
+        {/* Task List under Active Filter */}
+        <div className="space-y-3">
+          {filteredTasks.length === 0 ? (
+            <div className="p-8 text-center text-slate-500 text-xs">
+              No tasks scheduled in this view.
+            </div>
+          ) : (
+            filteredTasks.map(({ task, milestone }) => (
+              <div 
+                key={task.id}
+                className={`p-4 rounded-2xl border transition flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                  task.status === 'COMPLETED'
+                    ? 'bg-slate-50/60 border-slate-200 opacity-80'
+                    : task.status === 'OVERDUE'
+                    ? 'bg-rose-50/40 border-rose-200/80 shadow-xs'
+                    : task.status === 'OBSOLETE'
+                    ? 'bg-slate-100/60 border-slate-200 opacity-60'
+                    : 'bg-white border-slate-200 hover:border-slate-300'
+                }`}
               >
-                <UserPlus className="w-4 h-4 text-blue-600" />
-                <span>Create Free Account</span>
+                <div className="flex items-start gap-3.5">
+                  <button
+                    onClick={() => handleToggleTask(task)}
+                    disabled={isOperating || task.status === 'OBSOLETE'}
+                    className={`mt-0.5 w-6 h-6 rounded-lg border flex items-center justify-center transition shrink-0 ${
+                      task.status === 'COMPLETED'
+                        ? 'bg-emerald-600 border-emerald-600 text-white'
+                        : task.status === 'OBSOLETE'
+                        ? 'bg-slate-200 border-slate-300 text-slate-400 cursor-not-allowed'
+                        : 'border-slate-300 hover:border-blue-500 bg-white'
+                    }`}
+                  >
+                    {task.status === 'COMPLETED' && <Check className="w-4 h-4 stroke-[3]" />}
+                  </button>
+
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {getTaskTypeBadge(task.taskType)}
+                      {getTaskStatusBadge(task.status)}
+                      <span className="text-[11px] font-bold text-slate-500">Week {task.plannedWeek}</span>
+                      <span className="text-slate-300">•</span>
+                      <span className="text-xs font-semibold text-slate-600">{milestone.title}</span>
+                    </div>
+                    <p className={`text-sm font-bold ${task.status === 'COMPLETED' || task.status === 'OBSOLETE' ? 'line-through text-slate-500' : 'text-slate-900'}`}>
+                      {task.title}
+                    </p>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {task.description}
+                    </p>
+                    {task.note && (
+                      <div className="mt-2 text-xs bg-amber-50 text-amber-900 p-2 rounded-lg border border-amber-200 flex items-start gap-2">
+                        <Edit3 className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                        <span><strong className="font-semibold">Note:</strong> {task.note}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 sm:self-center shrink-0">
+                  <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
+                    ~{task.estimatedHours} hrs
+                  </span>
+                  <button
+                    onClick={() => setActiveResourceModal({ taskId: task.id, taskTitle: task.title })}
+                    className="px-2.5 py-1 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200 transition flex items-center gap-1 cursor-pointer"
+                    title="Recommended learning resources"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>Resources</span>
+                  </button>
+                  <button
+                    onClick={() => setTaskNoteModal({ taskId: task.id, taskTitle: task.title, note: task.note || '' })}
+                    className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition"
+                    title="Add learning note"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                  </button>
+                  {task.status !== 'COMPLETED' && task.status !== 'OBSOLETE' && (
+                    <>
+                      <button
+                        onClick={() => {
+                          setTaskMoveModal({ taskId: task.id, taskTitle: task.title, currentWeek: task.plannedWeek });
+                          setMoveWeekInput(task.plannedWeek + 1);
+                        }}
+                        className="px-2.5 py-1 text-xs font-bold text-blue-700 hover:bg-blue-50 rounded-lg border border-blue-200 transition flex items-center gap-1"
+                        title="Move to another week"
+                      >
+                        <MoveRight className="w-3 h-3" /> Move
+                      </button>
+                      <button
+                        onClick={() => setTaskDeferModal({ taskId: task.id, taskTitle: task.title, currentWeek: task.plannedWeek, deferWeeks: 1, reason: '' })}
+                        className="px-2.5 py-1 text-xs font-bold text-amber-700 hover:bg-amber-50 rounded-lg border border-amber-200 transition"
+                        title="Defer task"
+                      >
+                        Defer
+                      </button>
+                      <button
+                        onClick={() => setTaskSkipModal({ taskId: task.id, taskTitle: task.title, reason: '' })}
+                        className="px-2.5 py-1 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg border border-slate-200 transition"
+                        title="Skip task"
+                      >
+                        Skip
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* PHASE TIMELINE & MILESTONES BREAKDOWN */}
+      <div className="space-y-4">
+        <div>
+          <h2 className="text-2xl font-bold text-slate-950 tracking-tight">Roadmap Phases & Milestones</h2>
+          <p className="text-sm text-slate-600">Structured progression across capability clusters</p>
+        </div>
+
+        <div className="space-y-4">
+          {roadmap.phases.map(phase => {
+            const isPhaseOpen = !!expandedPhases[phase.id];
+            return (
+              <div 
+                key={phase.id}
+                className="bg-white rounded-3xl border border-slate-200/90 overflow-hidden shadow-xs"
+              >
+                {/* Phase Header */}
+                <div 
+                  onClick={() => togglePhase(phase.id)}
+                  className="p-6 cursor-pointer hover:bg-slate-50/60 transition flex flex-col md:flex-row md:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded-md text-[11px] font-black uppercase tracking-wider bg-slate-100 text-slate-700">
+                        PHASE {phase.phaseOrder} · WEEKS {phase.startWeek}–{phase.endWeek}
+                      </span>
+                      {phase.completionPercentage === 100 && (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
+                          <Check className="w-3 h-3" /> Completed
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="text-xl font-extrabold text-slate-900 tracking-tight">{phase.title}</h3>
+                    <p className="text-xs text-slate-600 max-w-2xl">{phase.objective}</p>
+                  </div>
+
+                  <div className="flex items-center gap-6 shrink-0">
+                    <div className="text-right">
+                      <span className="text-xs font-bold text-slate-900 block">{phase.completionPercentage}% Complete</span>
+                      <span className="text-[11px] text-slate-500">{phase.completedHours} / {phase.estimatedHours} hrs</span>
+                    </div>
+                    <div className="w-24 h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200 hidden sm:block">
+                      <div 
+                        className="h-full bg-emerald-500 rounded-full transition-all"
+                        style={{ width: `${phase.completionPercentage}%` }}
+                      />
+                    </div>
+                    {isPhaseOpen ? <ChevronUp className="w-5 h-5 text-slate-400" /> : <ChevronDown className="w-5 h-5 text-slate-400" />}
+                  </div>
+                </div>
+
+                {/* Phase Milestones Content */}
+                {isPhaseOpen && (
+                  <div className="border-t border-slate-100 p-6 bg-slate-50/40 space-y-4">
+                    {phase.milestones.map(milestone => {
+                      const isMsOpen = !!expandedMilestones[milestone.id];
+                      return (
+                        <div 
+                          key={milestone.id}
+                          className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-xs"
+                        >
+                          {/* Milestone Header */}
+                          <div 
+                            onClick={() => toggleMilestone(milestone.id)}
+                            className="p-5 cursor-pointer hover:bg-slate-50/80 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                {milestone.priority && getPriorityBadge(milestone.priority)}
+                                <span className="text-xs font-bold text-slate-500">
+                                  Weeks {milestone.startWeek}–{milestone.endWeek}
+                                </span>
+                                {milestone.skillName && (
+                                  <span className="text-xs font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">
+                                    {milestone.skillName} (Target Level {milestone.targetLevel})
+                                  </span>
+                                )}
+                              </div>
+                              <h4 className="text-base font-bold text-slate-900">{milestone.title}</h4>
+                              <p className="text-xs text-slate-600">{milestone.description}</p>
+                            </div>
+
+                            <div className="flex items-center gap-4 shrink-0 sm:self-center">
+                              <div className="text-right">
+                                <span className="text-xs font-bold text-slate-900 block">{milestone.completionPercentage}%</span>
+                                <span className="text-[11px] text-slate-500">{milestone.completedTasksCount} / {milestone.tasksCount} tasks</span>
+                              </div>
+                              {isMsOpen ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                            </div>
+                          </div>
+
+                          {/* Milestone Tasks */}
+                          {isMsOpen && (
+                            <div className="border-t border-slate-100 p-4 bg-slate-50/50 space-y-2.5">
+                              {milestone.tasks.map(task => (
+                                <div 
+                                  key={task.id}
+                                  className={`p-3.5 rounded-xl border transition flex items-start justify-between gap-3 ${
+                                    task.status === 'COMPLETED'
+                                      ? 'bg-slate-50/80 border-slate-200 opacity-80'
+                                      : task.status === 'OVERDUE'
+                                      ? 'bg-rose-50/40 border-rose-200'
+                                      : task.status === 'OBSOLETE'
+                                      ? 'bg-slate-100/60 border-slate-200 opacity-60'
+                                      : task.status === 'SKIPPED'
+                                      ? 'bg-slate-50/60 border-slate-200 opacity-70'
+                                      : 'bg-white border-slate-200 hover:border-slate-300'
+                                  }`}
+                                >
+                                  <div className="flex items-start gap-3">
+                                    <button
+                                      onClick={() => handleToggleTask(task)}
+                                      disabled={isOperating || task.status === 'OBSOLETE'}
+                                      className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center transition shrink-0 ${
+                                        task.status === 'COMPLETED'
+                                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                                          : task.status === 'OBSOLETE'
+                                          ? 'bg-slate-200 border-slate-300 text-slate-400 cursor-not-allowed'
+                                          : 'border-slate-300 hover:border-blue-500 bg-white'
+                                      }`}
+                                    >
+                                      {task.status === 'COMPLETED' && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                                    </button>
+
+                                    <div className="space-y-0.5">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        {getTaskTypeBadge(task.taskType)}
+                                        {getTaskStatusBadge(task.status)}
+                                        <span className="text-[11px] font-bold text-slate-500">Week {task.plannedWeek}</span>
+                                      </div>
+                                      <p className={`text-xs font-bold ${task.status === 'COMPLETED' || task.status === 'OBSOLETE' ? 'line-through text-slate-500' : 'text-slate-900'}`}>
+                                        {task.title}
+                                      </p>
+                                      <p className="text-[11px] text-slate-600 leading-relaxed">
+                                        {task.description}
+                                      </p>
+                                      {task.note && (
+                                        <div className="mt-1 text-[11px] bg-amber-50 text-amber-900 p-1.5 rounded border border-amber-200">
+                                          <strong>Note:</strong> {task.note}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5 shrink-0 self-center">
+                                    <span className="text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
+                                      ~{task.estimatedHours}h
+                                    </span>
+                                    <button
+                                      onClick={() => setActiveResourceModal({ taskId: task.id, taskTitle: task.title })}
+                                      className="px-2 py-0.5 text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded border border-indigo-200 transition flex items-center gap-1 cursor-pointer"
+                                      title="Recommended learning resources"
+                                    >
+                                      <BookOpen className="w-3 h-3" />
+                                      <span>Resources</span>
+                                    </button>
+                                    <button
+                                      onClick={() => setTaskNoteModal({ taskId: task.id, taskTitle: task.title, note: task.note || '' })}
+                                      className="p-1.5 text-slate-400 hover:text-slate-700 rounded transition"
+                                      title="Add learning note"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                    </button>
+                                    {task.status !== 'COMPLETED' && task.status !== 'OBSOLETE' && (
+                                      <>
+                                        <button
+                                          onClick={() => {
+                                            setTaskMoveModal({ taskId: task.id, taskTitle: task.title, currentWeek: task.plannedWeek });
+                                            setMoveWeekInput(task.plannedWeek + 1);
+                                          }}
+                                          className="px-2 py-0.5 text-[11px] font-bold text-blue-700 hover:bg-blue-50 rounded border border-blue-200 transition"
+                                          title="Move task"
+                                        >
+                                          Move
+                                        </button>
+                                        <button
+                                          onClick={() => setTaskDeferModal({ taskId: task.id, taskTitle: task.title, currentWeek: task.plannedWeek, deferWeeks: 1, reason: '' })}
+                                          className="px-2 py-0.5 text-[11px] font-bold text-amber-700 hover:bg-amber-50 rounded border border-amber-200 transition"
+                                          title="Defer task"
+                                        >
+                                          Defer
+                                        </button>
+                                        <button
+                                          onClick={() => setTaskSkipModal({ taskId: task.id, taskTitle: task.title, reason: '' })}
+                                          className="px-2 py-0.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100 rounded border border-slate-200 transition"
+                                          title="Skip task"
+                                        >
+                                          Skip
+                                        </button>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* DEFERRED GAPS EXPLANATION CARD */}
+      {roadmap.deferredGaps && roadmap.deferredGaps.length > 0 && (
+        <div className="p-6 bg-slate-50 rounded-3xl border border-slate-200/90 space-y-3">
+          <div className="flex items-start gap-3">
+            <Info className="w-5 h-5 text-slate-600 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <h4 className="text-sm font-bold text-slate-900">
+                {roadmap.deferredGaps.length} Requirements Deferred Beyond This {roadmap.durationMonths}-Month Plan
+              </h4>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                To keep your plan realistic at {roadmap.weeklyHours} hours/week without burnout, lower-priority skills are scheduled for your next development cycle after completing this roadmap:
+              </p>
+              <div className="flex flex-wrap gap-2 pt-2">
+                {roadmap.deferredGaps.map(g => (
+                  <span key={g.skillId} className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700">
+                    {g.skillName} (Target Level {g.requiredLevel})
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* REGENERATION MODAL */}
+      {isRegenModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 md:p-8 space-y-6 shadow-xl border border-slate-200">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-xl font-bold text-slate-950">Regenerate Roadmap</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Recalculate plan from current skill evidence</p>
+              </div>
+              <button 
+                onClick={() => setIsRegenModalOpen(false)}
+                className="p-2 text-slate-400 hover:text-slate-600 rounded-full"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+                  Roadmap Duration
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[3, 6, 12].map(m => (
+                    <button
+                      key={m}
+                      onClick={() => setSelectedDuration(m as 3 | 6 | 12)}
+                      className={`p-3 rounded-xl border text-center font-bold text-xs transition ${
+                        selectedDuration === m 
+                          ? 'border-blue-600 bg-blue-50 text-blue-700' 
+                          : 'border-slate-200 bg-white text-slate-700'
+                      }`}
+                    >
+                      {m} Months
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+                  Weekly Learning Capacity
+                </label>
+                <div className="grid grid-cols-4 gap-2">
+                  {[4, 8, 15, 25].map(h => (
+                    <button
+                      key={h}
+                      onClick={() => setSelectedWeeklyHours(h)}
+                      className={`p-2.5 rounded-xl border text-center font-bold text-xs transition ${
+                        selectedWeeklyHours === h 
+                          ? 'border-blue-600 bg-blue-50 text-blue-700' 
+                          : 'border-slate-200 bg-white text-slate-700'
+                      }`}
+                    >
+                      {h} hrs/wk
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-800">
+                <strong>Notice:</strong> Your current roadmap will be archived. Historical progress activity is preserved in the database.
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                onClick={() => setIsRegenModalOpen(false)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleGenerate(selectedDuration, selectedWeeklyHours)}
+                disabled={isGenerating}
+                className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-2"
+              >
+                {isGenerating && <Loader2 className="w-4 h-4 animate-spin" />}
+                Generate New Plan
               </button>
             </div>
           </div>
         </div>
       )}
+
+      {/* TASK NOTE MODAL */}
+      {taskNoteModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-xl border border-slate-200">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-900">Add Learning Note</h3>
+              <button onClick={() => setTaskNoteModal(null)} className="p-1 text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">{taskNoteModal.taskTitle}</p>
+            <textarea
+              value={taskNoteModal.note}
+              onChange={e => setTaskNoteModal({ ...taskNoteModal, note: e.target.value })}
+              placeholder="Record your implementation notes, code repository links, or reflections..."
+              rows={4}
+              className="w-full p-3 rounded-xl border border-slate-300 text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setTaskNoteModal(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveNote}
+                disabled={isOperating}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition"
+              >
+                Save Note
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TASK MOVE MODAL */}
+      {taskMoveModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-xl border border-slate-200">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-900">Reschedule Task</h3>
+              <button onClick={() => setTaskMoveModal(null)} className="p-1 text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">{taskMoveModal.taskTitle}</p>
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-slate-700 block">
+                Target Week (1 to {roadmap.durationWeeks})
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={roadmap.durationWeeks}
+                value={moveWeekInput}
+                onChange={e => setMoveWeekInput(parseInt(e.target.value) || 1)}
+                className="w-full p-3 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setTaskMoveModal(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleMoveTask(taskMoveModal.taskId, moveWeekInput)}
+                disabled={isOperating}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition"
+              >
+                Move Task
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TASK SKIP MODAL */}
+      {taskSkipModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-xl border border-slate-200">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-900">Skip Task</h3>
+              <button onClick={() => setTaskSkipModal(null)} className="p-1 text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">{taskSkipModal.taskTitle}</p>
+            <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900">
+              Skipping records this task without awarding progress or inflating completion metrics.
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700 block">
+                Reason for skipping (optional)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Already familiar, covered at work"
+                value={taskSkipModal.reason}
+                onChange={e => setTaskSkipModal({ ...taskSkipModal, reason: e.target.value })}
+                className="w-full p-2.5 rounded-xl border border-slate-300 text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setTaskSkipModal(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSkipTask}
+                disabled={isOperating}
+                className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl transition flex items-center gap-1.5"
+              >
+                {isOperating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Confirm Skip
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TASK DEFER MODAL */}
+      {taskDeferModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-xl border border-slate-200">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-900">Defer Task</h3>
+              <button onClick={() => setTaskDeferModal(null)} className="p-1 text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">{taskDeferModal.taskTitle}</p>
+            <div className="p-3 bg-blue-50 rounded-xl border border-blue-200 text-xs text-blue-900">
+              Currently scheduled for <strong>Week {taskDeferModal.currentWeek}</strong>. The system will reschedule it to the next week with available capacity.
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700 block">
+                Defer by weeks (minimum 1)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={Math.max(1, (roadmap?.durationWeeks || 24) - taskDeferModal.currentWeek)}
+                value={taskDeferModal.deferWeeks}
+                onChange={e => setTaskDeferModal({ ...taskDeferModal, deferWeeks: Math.max(1, parseInt(e.target.value) || 1) })}
+                className="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700 block">
+                Reason (optional)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Prioritizing current milestone first"
+                value={taskDeferModal.reason}
+                onChange={e => setTaskDeferModal({ ...taskDeferModal, reason: e.target.value })}
+                className="w-full p-2.5 rounded-xl border border-slate-300 text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => setTaskDeferModal(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeferTask}
+                disabled={isOperating}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl transition flex items-center gap-1.5"
+              >
+                {isOperating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Defer Task
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* LEARNING RESOURCES MODAL */}
+      {activeResourceModal && (
+        <LearningResourcesModal
+          isOpen={!!activeResourceModal}
+          onClose={() => setActiveResourceModal(null)}
+          title={activeResourceModal.taskTitle}
+          subtitle="Curated, verified learning materials to master this roadmap task"
+          type="task"
+          targetId={activeResourceModal.taskId}
+        />
+      )}
+
+      {/* AI GROUNDED ROADMAP EXPLANATION MODAL */}
+      <AiExplanationModal
+        isOpen={aiModalOpen}
+        onClose={() => setAiModalOpen(false)}
+        isLoading={aiLoading}
+        data={aiData}
+        error={aiError}
+        onRetry={triggerRoadmapAiExplanation}
+        contextTitle={roadmap ? `Roadmap Focus: ${roadmap.careerTitle}` : 'Adaptive Roadmap Explanation'}
+        contextSubtitle="Topological milestone sequencing explained using Gemini intelligence"
+      />
     </div>
   );
 };
