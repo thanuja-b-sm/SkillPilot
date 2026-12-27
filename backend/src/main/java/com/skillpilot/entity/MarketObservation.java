@@ -80,13 +80,21 @@ public class MarketObservation {
     @Column(length = 150)
     private String methodology;
 
-    @Column(nullable = false, length = 16)
+    @Column(nullable = false, length = 32)
     @Builder.Default
-    private String confidence = "HIGH"; // HIGH, MEDIUM, LOW, INSUFFICIENT_DATA
+    private String confidence = "INSUFFICIENT_DATA"; // HIGH, MEDIUM, LOW, INSUFFICIENT_DATA
 
     @Column(name = "is_projection", nullable = false)
     @Builder.Default
     private Boolean isProjection = false;
+
+    @Column(name = "data_classification", nullable = false, length = 40)
+    @Builder.Default
+    private String dataClassification = "UNVERIFIED"; // OFFICIAL_RELEASE, DEVELOPMENT_FIXTURE, UNVERIFIED
+
+    @Column(name = "is_synthetic_fixture", nullable = false)
+    @Builder.Default
+    private Boolean isSyntheticFixture = false;
 
     @Column(name = "retrieved_at", nullable = false)
     @Builder.Default

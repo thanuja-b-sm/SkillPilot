@@ -60,6 +60,10 @@ public class Career {
     @Builder.Default
     private Boolean isActive = true;
 
+    @Column(name = "demo_scope", nullable = false, length = 32)
+    @Builder.Default
+    private String demoScope = "SECONDARY"; // PRIMARY_DEMO, RETAINED_OUT_OF_SCOPE, SECONDARY
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

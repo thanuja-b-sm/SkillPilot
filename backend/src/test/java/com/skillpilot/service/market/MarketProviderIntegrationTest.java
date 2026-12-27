@@ -29,6 +29,7 @@ class MarketProviderIntegrationTest {
 
     private ObjectMapper objectMapper;
     private OnetIngestionAdapter onetAdapter;
+    private BlsMarketAdapter blsAdapter;
     private SriLankaDcsMarketAdapter dcsAdapter;
     private MarketSourceHealthService healthService;
     private CareerIngestionPipelineService pipelineService;
@@ -48,6 +49,7 @@ class MarketProviderIntegrationTest {
     void setUp() {
         objectMapper = new ObjectMapper();
         onetAdapter = new OnetIngestionAdapter();
+        blsAdapter = new BlsMarketAdapter();
         dcsAdapter = new SriLankaDcsMarketAdapter();
 
         metadataRepository = mock(MarketSourceMetadataRepository.class);
@@ -62,10 +64,10 @@ class MarketProviderIntegrationTest {
 
         healthService = new MarketSourceHealthService(
                 metadataRepository, runRepository, stagedRecordRepository,
-                mappingRepository, observationRepository, onetAdapter, dcsAdapter
+                mappingRepository, observationRepository, onetAdapter, blsAdapter, dcsAdapter
         );
         pipelineService = new CareerIngestionPipelineService(
-                onetAdapter, dcsAdapter, runRepository, stagedRecordRepository,
+                onetAdapter, blsAdapter, dcsAdapter, runRepository, stagedRecordRepository,
                 careerRepository, mappingRepository, aliasRepository,
                 observationRepository, healthService, auditService, objectMapper
         );
@@ -154,7 +156,7 @@ class MarketProviderIntegrationTest {
     @Test
     @DisplayName("Retired providers cannot be previewed, staged, or health-tested as active")
     void retiredProvidersAreBlocked() {
-        for (String retired : List.of("ESCO", "BLS", "ADZUNA", "ILOSTAT")) {
+        for (String retired : List.of("ESCO", "ADZUNA", "ILOSTAT")) {
             assertThat(healthService.isRetiredSource(retired)).isTrue();
             assertThat(healthService.isActiveSource(retired)).isFalse();
             assertThat(healthService.isSourceConfigured(retired)).isFalse();
@@ -172,14 +174,35 @@ class MarketProviderIntegrationTest {
     }
 
     @Test
-    @DisplayName("DCS connection test honestly reports file-import-only model")
+    @DisplayName("DCS is deferred for Phase 1 and honestly rejects active imports")
     void dcsConnectionTestIsTruthful() {
+        assertThat(healthService.isDeferredSource("DCS")).isTrue();
+        assertThat(healthService.isActiveSource("DCS")).isFalse();
+
+        assertThatThrownBy(() -> pipelineService.previewDatasetImport("DCS", "a,b\n1,2\n".getBytes(StandardCharsets.UTF_8), "1.0", true))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("deferred");
+
         MarketSourceMetadata meta = MarketSourceMetadata.builder().source("DCS").displayName("DCS").status("DATASET_NOT_IMPORTED").build();
         when(metadataRepository.findBySource("DCS")).thenReturn(Optional.of(meta));
 
         MarketSourceHealthResponse health = healthService.testSourceConnection("DCS");
+        assertThat(health.getStatus()).isEqualTo("DEFERRED");
+        assertThat(health.getLastError()).contains("deferred");
+    }
+
+    @Test
+    @DisplayName("BLS is active with US-only release-file import model")
+    void blsConnectionTestIsTruthful() {
+        assertThat(healthService.isActiveSource("BLS")).isTrue();
+        assertThat(healthService.isRetiredSource("BLS")).isFalse();
+
+        MarketSourceMetadata meta = MarketSourceMetadata.builder().source("BLS").displayName("BLS").status("DATASET_NOT_IMPORTED").build();
+        when(metadataRepository.findBySource("BLS")).thenReturn(Optional.of(meta));
+
+        MarketSourceHealthResponse health = healthService.testSourceConnection("BLS");
         assertThat(health.getStatus()).isEqualTo("DATASET_NOT_IMPORTED");
-        assertThat(health.getLastError()).contains("no live API adapter");
+        assertThat(health.getLastError()).contains("US geography only");
     }
 
     @Test
@@ -194,18 +217,43 @@ class MarketProviderIntegrationTest {
     }
 
     @Test
-    @DisplayName("Scheduler only queries active providers (ONET and DCS)")
+    @DisplayName("Scheduler only queries active providers (ONET and BLS)")
     void schedulerOnlyChecksActiveSources() {
         when(metadataRepository.findAll()).thenReturn(List.of(
                 MarketSourceMetadata.builder().source("ONET").status("NOT_CONFIGURED").build(),
-                MarketSourceMetadata.builder().source("DCS").status("DATASET_NOT_IMPORTED").build(),
-                MarketSourceMetadata.builder().source("BLS").status("RETIRED").build()
+                MarketSourceMetadata.builder().source("BLS").status("DATASET_NOT_IMPORTED").build(),
+                MarketSourceMetadata.builder().source("DCS").status("DEFERRED").build(),
+                MarketSourceMetadata.builder().source("ESCO").status("RETIRED").build()
         ));
 
         MarketSourceScheduler scheduler = new MarketSourceScheduler(healthService);
         scheduler.runScheduledSourceHealthCheck();
         assertThat(healthService.getActiveSourceHealth()).extracting(MarketSourceHealthResponse::getSource)
-                .containsExactlyInAnyOrder("ONET", "DCS");
+                .containsExactlyInAnyOrder("ONET", "BLS");
+    }
+
+    @Test
+    @DisplayName("Synthetic fixtures are quarantined and never produce fabricated employers or demand")
+    void syntheticFixturesAreQuarantined() {
+        Career career = Career.builder().id("software-engineer").title("Software Engineer").build();
+        when(careerRepository.findById("software-engineer")).thenReturn(Optional.of(career));
+
+        MarketObservation fixtureObs = MarketObservation.builder()
+                .career(career).source("BLS").metricType("MEDIAN_SALARY").numericValue(130160.0)
+                .currency("USD").unit("CURRENCY_ANNUAL").geography("US")
+                .dataClassification("DEVELOPMENT_FIXTURE").isSyntheticFixture(true)
+                .confidence("INSUFFICIENT_DATA")
+                .retrievedAt(LocalDateTime.now()).build();
+        when(observationRepository.findByCareerIdAndGeographyOrderByRetrievedAtDesc("software-engineer", "US"))
+                .thenReturn(List.of(fixtureObs));
+
+        CareerMarketProfileResponse profile = intelligenceService.getCareerMarketProfile("software-engineer", "US");
+        assertThat(profile.getAvailability()).isFalse();
+        assertThat(profile.getDataClassification()).isEqualTo("DEVELOPMENT_FIXTURE");
+        assertThat(profile.getDemandLevel()).isEqualTo("INSUFFICIENT_DATA");
+        assertThat(profile.getConfidence()).isEqualTo("INSUFFICIENT_DATA");
+        assertThat(profile.getTopEmployers()).isEmpty();
+        assertThat(profile.getMedianSalary()).isNull();
     }
 
     @Test

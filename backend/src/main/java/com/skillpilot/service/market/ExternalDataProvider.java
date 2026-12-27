@@ -7,7 +7,8 @@ import java.util.List;
 
 /**
  * Contract for active external data providers in SkillPilot.
- * Only O*NET (taxonomy) and Sri Lanka DCS (local labour-market context) are active.
+ * Phase 1 active providers: O*NET (occupation/skills taxonomy) and BLS (US reference market data).
+ * DCS is deferred from the initial ten-career demonstration; ESCO, Adzuna, and ILOSTAT remain retired.
  */
 public interface ExternalDataProvider {
 

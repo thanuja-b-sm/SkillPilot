@@ -52,6 +52,13 @@ public class CareerExternalMapping {
     @Builder.Default
     private String mappingConfidence = "HIGH"; // HIGH, MEDIUM, LOW
 
+    @Column(name = "review_status", nullable = false, length = 32)
+    @Builder.Default
+    private String reviewStatus = "PENDING_REVIEW"; // VERIFIED, PENDING_REVIEW, AMBIGUOUS_SHARED_CODE, REJECTED
+
+    @Column(name = "mapping_rationale", length = 500)
+    private String mappingRationale;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

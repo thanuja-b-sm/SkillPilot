@@ -27,7 +27,7 @@ public class MarketSourceScheduler {
         }
 
         try {
-            log.info("MarketSourceScheduler: Verifying metadata status for active providers (ONET, DCS)...");
+            log.info("MarketSourceScheduler: Verifying metadata status for active providers (ONET, BLS)...");
             // Non-intrusive health check for active sources only; retired providers are never called.
             healthService.getActiveSourceHealth().forEach(h -> {
                 log.debug("Active source [{}] status: {}", h.getSource(), h.getStatus());

@@ -31,5 +31,7 @@ public class MarketObservationResponse {
     private String methodology;
     private String confidence;
     private Boolean isProjection;
+    private String dataClassification;
+    private Boolean isSyntheticFixture;
     private LocalDateTime retrievedAt;
 }

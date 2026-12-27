@@ -22,16 +22,18 @@ import java.util.stream.Collectors;
 /**
  * Service managing external data provider metadata, truthful status evaluation, and connectivity checks.
  *
- * Active providers: ONET (taxonomy) and DCS (Sri Lanka labour-market context).
- * Retired providers: ESCO, BLS, ADZUNA, ILOSTAT (historical provenance preserved; no active calls).
+ * Active providers: ONET (taxonomy) and BLS (US reference market data via release-file import).
+ * Deferred providers: DCS (Sri Lanka labour-market context; historical provenance preserved).
+ * Retired providers: ESCO, ADZUNA, ILOSTAT (historical provenance preserved; no active calls).
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class MarketSourceHealthService {
 
-    public static final Set<String> ACTIVE_SOURCES = Set.of("ONET", "DCS");
-    public static final Set<String> RETIRED_SOURCES = Set.of("ESCO", "BLS", "ADZUNA", "ILOSTAT");
+    public static final Set<String> ACTIVE_SOURCES = Set.of("ONET", "BLS");
+    public static final Set<String> DEFERRED_SOURCES = Set.of("DCS");
+    public static final Set<String> RETIRED_SOURCES = Set.of("ESCO", "ADZUNA", "ILOSTAT");
 
     private final MarketSourceMetadataRepository metadataRepository;
     private final DataIngestionRunRepository ingestionRunRepository;
@@ -39,6 +41,7 @@ public class MarketSourceHealthService {
     private final CareerExternalMappingRepository careerExternalMappingRepository;
     private final MarketObservationRepository marketObservationRepository;
     private final OnetIngestionAdapter onetIngestionAdapter;
+    private final BlsMarketAdapter blsMarketAdapter;
     private final SriLankaDcsMarketAdapter dcsMarketAdapter;
 
     @Value("${onet.api-key:${onet.api.key:}}")
@@ -86,15 +89,25 @@ public class MarketSourceHealthService {
             return getSourceHealth(upperSource);
         }
 
-        if ("DCS".equals(upperSource)) {
-            // DCS publishes downloadable official releases; no live JSON API exists.
-            metadataRepository.findBySource("DCS").ifPresent(meta -> {
+        if ("BLS".equals(upperSource)) {
+            metadataRepository.findBySource("BLS").ifPresent(meta -> {
                 meta.setIsConfigured(true);
                 meta.setLastAttemptAt(LocalDateTime.now());
                 if (!"IMPORTED".equalsIgnoreCase(meta.getStatus()) && !"DATA_AVAILABLE".equalsIgnoreCase(meta.getStatus())) {
                     meta.setStatus("DATASET_NOT_IMPORTED");
                 }
-                meta.setLastError("DCS has no live API adapter. Use the reviewed DCS release-file import workflow.");
+                meta.setLastError("BLS uses the reviewed OEWS/Employment Projections release-file import workflow (US geography only).");
+                metadataRepository.save(meta);
+            });
+            return getSourceHealth("BLS");
+        }
+
+        if ("DCS".equals(upperSource)) {
+            metadataRepository.findBySource("DCS").ifPresent(meta -> {
+                meta.setIsConfigured(false);
+                meta.setLastAttemptAt(LocalDateTime.now());
+                meta.setStatus("DEFERRED");
+                meta.setLastError("DCS is deferred from the Phase 1 ten-career demonstration. Historical provenance remains preserved.");
                 metadataRepository.save(meta);
             });
             return getSourceHealth("DCS");
@@ -169,10 +182,17 @@ public class MarketSourceHealthService {
         if ("ONET".equalsIgnoreCase(source)) {
             return onetApiKey != null && !onetApiKey.isBlank();
         }
+        if ("BLS".equalsIgnoreCase(source)) {
+            return blsMarketAdapter.isConfigured();
+        }
         if ("DCS".equalsIgnoreCase(source)) {
-            return dcsMarketAdapter.isConfigured();
+            return false; // Deferred for Phase 1 demonstration
         }
         return false;
+    }
+
+    public boolean isDeferredSource(String source) {
+        return source != null && DEFERRED_SOURCES.contains(source.toUpperCase());
     }
 
     public boolean isActiveSource(String source) {
@@ -216,11 +236,18 @@ public class MarketSourceHealthService {
         if ("ONET".equals(upper)) {
             publishedCount = careerExternalMappingRepository.findBySource("ONET").size();
             acquisitionMode = onetIngestionAdapter.acquisitionMode();
+        } else if ("BLS".equals(upper)) {
+            publishedCount = marketObservationRepository.findAll().stream()
+                    .filter(o -> "BLS".equalsIgnoreCase(o.getSource())
+                            && !Boolean.TRUE.equals(o.getIsSyntheticFixture())
+                            && !"DEVELOPMENT_FIXTURE".equalsIgnoreCase(o.getDataClassification()))
+                    .count();
+            acquisitionMode = blsMarketAdapter.acquisitionMode();
         } else if ("DCS".equals(upper)) {
             publishedCount = marketObservationRepository.findAll().stream()
                     .filter(o -> "DCS".equalsIgnoreCase(o.getSource()))
                     .count();
-            acquisitionMode = dcsMarketAdapter.acquisitionMode();
+            acquisitionMode = "DEFERRED";
         } else {
             publishedCount = marketObservationRepository.findAll().stream()
                     .filter(o -> upper.equalsIgnoreCase(o.getSource()))
@@ -233,6 +260,23 @@ public class MarketSourceHealthService {
             configured = false;
             freshnessStatus = "RETIRED";
             recommendedAction = "No action required. Historical records remain attributed to " + upper + ".";
+        } else if (DEFERRED_SOURCES.contains(upper)) {
+            effectiveStatus = "DEFERRED";
+            configured = false;
+            freshnessStatus = "DEFERRED";
+            recommendedAction = "Deferred from Phase 1 ten-career demonstration. Historical records remain preserved.";
+        } else if ("BLS".equals(upper)) {
+            if (lastImportedAt == null) {
+                effectiveStatus = "DATASET_NOT_IMPORTED";
+                freshnessStatus = "NOT_IMPORTED";
+                recommendedAction = "Preview and stage an official BLS OEWS/Projections release CSV/TSV (US geography only).";
+            } else if (lastImportedAt.isBefore(LocalDateTime.now().minusDays(365))) {
+                freshnessStatus = "STALE";
+                recommendedAction = "Import a newer BLS release file to refresh US market statistics.";
+            } else {
+                freshnessStatus = "CURRENT";
+                recommendedAction = "US reference market data is up to date.";
+            }
         } else if ("ONET".equals(upper)) {
             if (!configured && !"IMPORTED".equalsIgnoreCase(effectiveStatus)) {
                 effectiveStatus = "NOT_CONFIGURED";

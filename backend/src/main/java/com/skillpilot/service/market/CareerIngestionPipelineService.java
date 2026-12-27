@@ -17,10 +17,11 @@ import java.time.LocalDateTime;
 import java.util.*;
 
 /**
- * Unified, review-gated ingestion workflow for SkillPilot's two active external providers:
+ * Unified, review-gated ingestion workflow for SkillPilot's active Phase 1 external providers:
  * - ONET: Occupation and skills taxonomy (staged into staged_career_records -> review -> publish)
- * - DCS: Sri Lanka labour-market context (validated LK-only observations -> review -> publish)
+ * - BLS: U.S. reference market statistics (OEWS & Employment Projections, US geography only)
  *
+ * DCS is deferred from the Phase 1 ten-career demonstration; ESCO, Adzuna, and ILOSTAT remain retired.
  * Previews are strictly read-only and never mutate published or staged data.
  */
 @Service
@@ -29,6 +30,7 @@ import java.util.*;
 public class CareerIngestionPipelineService {
 
     private final OnetIngestionAdapter onetAdapter;
+    private final BlsMarketAdapter blsAdapter;
     private final SriLankaDcsMarketAdapter dcsAdapter;
     private final DataIngestionRunRepository runRepository;
     private final StagedCareerRecordRepository stagedRecordRepository;
@@ -78,8 +80,8 @@ public class CareerIngestionPipelineService {
             return preview;
         }
 
-        // DCS
-        SriLankaDcsMarketAdapter.ParseResult parsed = dcsAdapter.parseReleaseStream(
+        // BLS (US geography only)
+        BlsMarketAdapter.ParseResult parsed = blsAdapter.parseReleaseStream(
                 new ByteArrayInputStream(payload), sourceVersion, developmentFixture);
         DatasetImportPreviewResponse preview = parsed.preview();
         preview.setPayloadSha256(checksum);
@@ -87,7 +89,7 @@ public class CareerIngestionPipelineService {
         int newCount = 0;
         int unchangedCount = 0;
         List<DatasetImportPreviewResponse.ValidationIssue> errors = new ArrayList<>(preview.getErrors());
-        for (SriLankaDcsMarketAdapter.DcsObservationRecord rec : parsed.records()) {
+        for (BlsMarketAdapter.BlsObservationRecord rec : parsed.records()) {
             if (!careerRepository.existsById(rec.getCareerId())) {
                 errors.add(DatasetImportPreviewResponse.ValidationIssue.builder()
                         .rowNumber(0)
@@ -98,9 +100,9 @@ public class CareerIngestionPipelineService {
                 preview.setRejectedCount(preview.getRejectedCount() + 1);
                 continue;
             }
-            boolean exists = observationRepository.findByCareerIdAndGeographyOrderByRetrievedAtDesc(rec.getCareerId(), "LK")
+            boolean exists = observationRepository.findByCareerIdAndGeographyOrderByRetrievedAtDesc(rec.getCareerId(), "US")
                     .stream().anyMatch(o ->
-                            "DCS".equalsIgnoreCase(o.getSource())
+                            "BLS".equalsIgnoreCase(o.getSource())
                                     && rec.getMetricType().equalsIgnoreCase(o.getMetricType())
                                     && Objects.equals(rec.getNumericValue(), o.getNumericValue())
                                     && Objects.equals(rec.getPeriodStart(), o.getPeriodStart())
@@ -129,7 +131,7 @@ public class CareerIngestionPipelineService {
         String checksum = sha256Hex(payload);
         String effectiveVersion = (sourceVersion != null && !sourceVersion.isBlank())
                 ? sourceVersion
-                : ("ONET".equals(upper) ? OnetIngestionAdapter.CURRENT_VERSION : SriLankaDcsMarketAdapter.DEFAULT_RELEASE);
+                : ("ONET".equals(upper) ? OnetIngestionAdapter.CURRENT_VERSION : BlsMarketAdapter.DEFAULT_RELEASE);
         String labelVersion = developmentFixture ? effectiveVersion + " [DEVELOPMENT_FIXTURE]" : effectiveVersion;
 
         DataIngestionRun run = DataIngestionRun.builder()
@@ -148,7 +150,7 @@ public class CareerIngestionPipelineService {
             if ("ONET".equals(upper)) {
                 return stageOnetRelease(run, payload, effectiveVersion, developmentFixture, adminId, adminEmail, clientIp);
             }
-            return stageDcsRelease(run, payload, effectiveVersion, developmentFixture, adminId, adminEmail, clientIp);
+            return stageBlsRelease(run, payload, effectiveVersion, developmentFixture, adminId, adminEmail, clientIp);
         } catch (Exception e) {
             log.error("Dataset import staging failed for [{}]: {}", upper, e.getMessage());
             run.setStatus("FAILED");
@@ -252,27 +254,27 @@ public class CareerIngestionPipelineService {
         return run;
     }
 
-    private DataIngestionRun stageDcsRelease(DataIngestionRun run, byte[] payload, String sourceVersion,
+    private DataIngestionRun stageBlsRelease(DataIngestionRun run, byte[] payload, String sourceVersion,
                                              boolean developmentFixture, String adminId, String adminEmail, String clientIp) {
-        SriLankaDcsMarketAdapter.ParseResult parsed = dcsAdapter.parseReleaseStream(
+        BlsMarketAdapter.ParseResult parsed = blsAdapter.parseReleaseStream(
                 new ByteArrayInputStream(payload), sourceVersion, developmentFixture);
         if (!parsed.preview().isValid()) {
-            throw new BadRequestException("DCS import validation failed with " + parsed.preview().getErrors().size() + " issue(s).");
+            throw new BadRequestException("BLS import validation failed with " + parsed.preview().getErrors().size() + " issue(s).");
         }
 
         int newCount = 0;
         int unchangedCount = 0;
         int rejectedCount = parsed.preview().getRejectedCount();
 
-        for (SriLankaDcsMarketAdapter.DcsObservationRecord rec : parsed.records()) {
+        for (BlsMarketAdapter.BlsObservationRecord rec : parsed.records()) {
             Optional<Career> careerOpt = careerRepository.findById(rec.getCareerId());
             if (careerOpt.isEmpty()) {
                 rejectedCount++;
                 continue;
             }
-            boolean duplicate = observationRepository.findByCareerIdAndGeographyOrderByRetrievedAtDesc(rec.getCareerId(), "LK")
+            boolean duplicate = observationRepository.findByCareerIdAndGeographyOrderByRetrievedAtDesc(rec.getCareerId(), "US")
                     .stream().anyMatch(o ->
-                            "DCS".equalsIgnoreCase(o.getSource())
+                            "BLS".equalsIgnoreCase(o.getSource())
                                     && rec.getMetricType().equalsIgnoreCase(o.getMetricType())
                                     && Objects.equals(rec.getNumericValue(), o.getNumericValue())
                                     && Objects.equals(rec.getPeriodStart(), o.getPeriodStart())
@@ -285,22 +287,24 @@ public class CareerIngestionPipelineService {
             MarketObservation obs = MarketObservation.builder()
                     .id(UUID.randomUUID().toString())
                     .career(careerOpt.get())
-                    .source(SriLankaDcsMarketAdapter.SOURCE_NAME)
-                    .sourceExternalId(rec.getSlscoCode())
+                    .source(BlsMarketAdapter.SOURCE_NAME)
+                    .sourceExternalId(rec.getSocCode())
                     .sourceVersion(developmentFixture ? sourceVersion + " [DEVELOPMENT_FIXTURE]" : sourceVersion)
                     .metricType(rec.getMetricType())
                     .numericValue(rec.getNumericValue())
                     .textValue(rec.getTextValue())
                     .unit(rec.getUnit())
                     .currency(rec.getCurrency())
-                    .geography("LK")
+                    .geography("US")
                     .periodStart(rec.getPeriodStart())
                     .periodEnd(rec.getPeriodEnd())
                     .sampleSize(rec.getSampleSize())
                     .coverage(rec.getCoverage())
                     .methodology(developmentFixture ? "DEVELOPMENT_FIXTURE" : rec.getMethodology())
-                    .confidence(rec.getConfidence())
-                    .isProjection(false)
+                    .confidence(developmentFixture ? "INSUFFICIENT_DATA" : rec.getConfidence())
+                    .isProjection(Boolean.TRUE.equals(rec.getIsProjection()))
+                    .dataClassification(developmentFixture ? "DEVELOPMENT_FIXTURE" : "OFFICIAL_RELEASE")
+                    .isSyntheticFixture(developmentFixture)
                     .retrievedAt(LocalDateTime.now())
                     .build();
             observationRepository.save(obs);
@@ -317,20 +321,23 @@ public class CareerIngestionPipelineService {
         run = runRepository.save(run);
 
         if (!developmentFixture && newCount > 0) {
-            healthService.recordImportSuccess(SriLankaDcsMarketAdapter.SOURCE_NAME, sourceVersion);
+            healthService.recordImportSuccess(BlsMarketAdapter.SOURCE_NAME, sourceVersion);
         }
         auditService.record(adminId, adminEmail, "DATA_IMPORT_STAGE", "DATA_INGESTION_RUN", run.getId(),
-                "NONE", "Imported " + newCount + " DCS LK observations (fixture=" + developmentFixture + ").", "SUCCESS", clientIp);
+                "NONE", "Imported " + newCount + " BLS US observations (fixture=" + developmentFixture + ").", "SUCCESS", clientIp);
         return run;
     }
 
     private String normalizeActiveProvider(String provider) {
         String upper = provider == null ? "" : provider.trim().toUpperCase(Locale.ROOT);
         if (healthService.isRetiredSource(upper)) {
-            throw new BadRequestException("Provider " + upper + " is retired. Only ONET and DCS are active external data sources.");
+            throw new BadRequestException("Provider " + upper + " is retired. Only ONET and BLS are active Phase 1 external data sources.");
+        }
+        if (healthService.isDeferredSource(upper)) {
+            throw new BadRequestException("Provider " + upper + " is deferred from the Phase 1 ten-career demonstration. Only ONET and BLS are active.");
         }
         if (!healthService.isActiveSource(upper)) {
-            throw new BadRequestException("Unsupported provider: " + upper + ". Allowed active providers: ONET, DCS.");
+            throw new BadRequestException("Unsupported provider: " + upper + ". Allowed active providers: ONET, BLS.");
         }
         return upper;
     }

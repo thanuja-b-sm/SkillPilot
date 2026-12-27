@@ -44,19 +44,21 @@ public class MarketIntelligenceService {
                 .orElseThrow(() -> new ResourceNotFoundException("Career", "id", careerId));
 
         String geo = (requestedGeography != null && !requestedGeography.isBlank()) ?
-                requestedGeography.toUpperCase() : "LK";
+                requestedGeography.toUpperCase() : "US";
 
-        List<MarketObservation> observations = observationRepository
+        List<MarketObservation> allObservations = observationRepository
                 .findByCareerIdAndGeographyOrderByRetrievedAtDesc(careerId, geo);
 
-        // If no records found for specific requested geography, fallback to GLOBAL
-        if (observations.isEmpty() && !"GLOBAL".equalsIgnoreCase(geo)) {
-            observations = observationRepository
-                    .findByCareerIdAndGeographyOrderByRetrievedAtDesc(careerId, "GLOBAL");
-        }
+        // Exclude synthetic development fixtures from student-facing authoritative metrics.
+        // Never silently fall back across geographies (e.g. US -> GLOBAL or LK -> US).
+        List<MarketObservation> observations = allObservations.stream()
+                .filter(o -> !Boolean.TRUE.equals(o.getIsSyntheticFixture())
+                        && !"DEVELOPMENT_FIXTURE".equalsIgnoreCase(o.getDataClassification()))
+                .collect(Collectors.toList());
 
         if (observations.isEmpty()) {
-            // Truthful report: No data fabricated
+            boolean fixtureOnly = !allObservations.isEmpty();
+            // Truthful report: No official data fabricated
             return CareerMarketProfileResponse.builder()
                     .careerId(career.getId())
                     .careerTitle(career.getTitle())
@@ -71,14 +73,14 @@ public class MarketIntelligenceService {
                     .projectedGrowthProvenance("UNAVAILABLE")
                     .projectedOpeningsProvenance("UNAVAILABLE")
                     .vacancyProvenance("UNAVAILABLE")
-                    .dataClassification("OFFICIAL_BULK_DATA")
+                    .dataClassification(fixtureOnly ? "DEVELOPMENT_FIXTURE" : "UNAVAILABLE")
                     .topSkills(Collections.emptyList())
                     .topEmployers(Collections.emptyList())
                     .sources(Collections.emptyList())
                     .build();
         }
 
-        // 1. Compensation Intelligence
+        // 1. Compensation Intelligence (never fabricate currency or period when missing)
         Optional<MarketObservation> medSal = findLatestMetric(observations, "MEDIAN_SALARY");
         Optional<MarketObservation> lowSal = findLatestMetric(observations, "SALARY_RANGE_LOW");
         Optional<MarketObservation> highSal = findLatestMetric(observations, "SALARY_RANGE_HIGH");
@@ -86,30 +88,30 @@ public class MarketIntelligenceService {
         Double medianSalary = medSal.map(MarketObservation::getNumericValue).orElse(null);
         Double rangeLow = lowSal.map(MarketObservation::getNumericValue).orElse(null);
         Double rangeHigh = highSal.map(MarketObservation::getNumericValue).orElse(null);
-        String currency = medSal.map(MarketObservation::getCurrency)
-                .orElse("LK".equalsIgnoreCase(geo) ? "LKR" : "USD");
-        String salPeriod = medSal.map(MarketObservation::getUnit)
-                .orElse("LK".equalsIgnoreCase(geo) ? "CURRENCY_MONTHLY" : "CURRENCY_ANNUAL");
+        String currency = medSal.map(MarketObservation::getCurrency).orElse(null);
+        String salPeriod = medSal.map(MarketObservation::getUnit).orElse(null);
 
-        // 2. Demand & Vacancy Intelligence
+        // 2. Demand & Vacancy Intelligence (never default to STABLE or RISING without evidence)
         Optional<MarketObservation> postObs = findLatestMetric(observations, "CURRENT_JOB_POSTINGS");
         Optional<MarketObservation> postTrend = findLatestMetric(observations, "JOB_POSTING_TREND");
+        Optional<MarketObservation> empTrend = findLatestMetric(observations, "EMPLOYMENT_TREND");
 
         // Strict rule for Sri Lanka: Live vacancies are UNAVAILABLE
         Double currentPostings = "LK".equalsIgnoreCase(geo) ? null : postObs.map(MarketObservation::getNumericValue).orElse(null);
         String demandLevel;
         if ("LK".equalsIgnoreCase(geo)) {
-            // Derived from official DCS employment trend, never fabricated vacancies
-            demandLevel = findLatestMetric(observations, "EMPLOYMENT_TREND")
-                    .map(MarketObservation::getTextValue).orElse("STABLE");
+            demandLevel = empTrend.map(MarketObservation::getTextValue)
+                    .filter(v -> v != null && !v.isBlank())
+                    .orElse("INSUFFICIENT_DATA");
         } else {
             demandLevel = postObs.map(MarketObservation::getTextValue)
-                    .orElse(postTrend.map(MarketObservation::getTextValue).orElse("RISING"));
+                    .filter(v -> v != null && !v.isBlank())
+                    .or(() -> postTrend.map(MarketObservation::getTextValue).filter(v -> v != null && !v.isBlank()))
+                    .orElse("INSUFFICIENT_DATA");
         }
 
         // 3. Employment & Growth Intelligence
         Optional<MarketObservation> empObs = findLatestMetric(observations, "EMPLOYMENT_COUNT");
-        Optional<MarketObservation> empTrend = findLatestMetric(observations, "EMPLOYMENT_TREND");
         Optional<MarketObservation> projGrowth = findLatestMetric(observations, "PROJECTED_GROWTH");
         Optional<MarketObservation> projOpenings = findLatestMetric(observations, "PROJECTED_ANNUAL_OPENINGS");
 
@@ -118,8 +120,10 @@ public class MarketIntelligenceService {
         Double projectedGrowth = projGrowth.map(MarketObservation::getNumericValue).orElse(null);
         Double projectedAnnualOpenings = projOpenings.map(MarketObservation::getNumericValue).orElse(null);
 
-        // 4. In-Demand Skills
-        List<MarketSkillDemand> skills = skillDemandRepository.findByCareerIdOrderByDemandShareDesc(careerId);
+        // 4. In-Demand Skills (matching requested geography only)
+        List<MarketSkillDemand> skills = skillDemandRepository.findByCareerIdOrderByDemandShareDesc(careerId).stream()
+                .filter(s -> geo.equalsIgnoreCase(s.getGeography()))
+                .collect(Collectors.toList());
         List<CareerMarketProfileResponse.MarketSkillDemandItem> topSkills = skills.stream()
                 .map(s -> CareerMarketProfileResponse.MarketSkillDemandItem.builder()
                         .skillId(s.getSkill() != null ? s.getSkill().getId() : null)
@@ -130,7 +134,7 @@ public class MarketIntelligenceService {
                         .build())
                 .collect(Collectors.toList());
 
-        // 5. Source Attribution & Confidence
+        // 5. Source Attribution & Honest Confidence (derived from actual observations, never hardcoded HIGH)
         Set<String> sourceNames = observations.stream().map(MarketObservation::getSource).collect(Collectors.toSet());
         List<CareerMarketProfileResponse.SourceAttributionItem> attributions = new ArrayList<>();
         for (String sn : sourceNames) {
@@ -150,25 +154,25 @@ public class MarketIntelligenceService {
                     .map(CareerMarketProfileResponse.SourceAttributionItem::getDisplayName)
                     .collect(Collectors.joining(", "));
 
-        List<String> topEmployers = "LK".equalsIgnoreCase(geo)
-                ? Arrays.asList("Dialog Axiata", "Sysco LABS", "Virtusa", "WSO2", "MillenniumIT")
-                : Arrays.asList("Oracle", "Insight Global", "Amazon", "Microsoft", "Google");
+        // Never fabricate employer lists
+        List<String> topEmployers = Collections.emptyList();
+
+        String confidence = deriveConfidence(observations);
 
         // 6. Explicit Metric Provenance & Data Classification
-        String medianSalaryProv = medianSalary != null ? "OBSERVED" : "UNAVAILABLE";
+        String medianSalaryProv = medianSalary != null
+                ? (Boolean.TRUE.equals(medSal.map(MarketObservation::getIsProjection).orElse(false)) ? "PROJECTED" : "OBSERVED")
+                : "UNAVAILABLE";
         String employmentProv = employmentCount != null ? "OBSERVED" : "UNAVAILABLE";
         String projGrowthProv = projectedGrowth != null ? "PROJECTED" : "UNAVAILABLE";
         String projOpeningsProv = projectedAnnualOpenings != null ? "PROJECTED" : "UNAVAILABLE";
         String vacancyProv = currentPostings != null ? "LIVE" : "UNAVAILABLE";
 
-        String classification;
-        if ("LK".equalsIgnoreCase(geo)) {
-            classification = "OFFICIAL_BULK_DATA";
-        } else if (currentPostings != null || observations.stream().anyMatch(o -> "BLS".equalsIgnoreCase(o.getSource()) && "BLS_OEWS_SURVEY".equalsIgnoreCase(o.getMethodology()))) {
-            classification = "LIVE_PROVIDER";
-        } else {
-            classification = "OFFICIAL_BULK_DATA";
-        }
+        String classification = observations.stream()
+                .map(MarketObservation::getDataClassification)
+                .filter(c -> c != null && !c.isBlank())
+                .findFirst()
+                .orElse("UNVERIFIED");
 
         return CareerMarketProfileResponse.builder()
                 .careerId(career.getId())
@@ -176,8 +180,8 @@ public class MarketIntelligenceService {
                 .geography(geo)
                 .currency(currency)
                 .availability(true)
-                .coverage("LK".equalsIgnoreCase(geo) ? "PARTIAL" : "SUPPORTED")
-                .confidence("HIGH")
+                .coverage(medianSalary != null && employmentCount != null ? "SUPPORTED" : "PARTIAL")
+                .confidence(confidence)
                 .demandLevel(demandLevel)
                 .currentJobPostings(currentPostings)
                 .postingTrend(demandLevel)
@@ -243,6 +247,20 @@ public class MarketIntelligenceService {
         return toObservationResponse(obs);
     }
 
+    private String deriveConfidence(List<MarketObservation> observations) {
+        if (observations.isEmpty()) {
+            return "INSUFFICIENT_DATA";
+        }
+        boolean hasInsufficient = observations.stream().anyMatch(o -> "INSUFFICIENT_DATA".equalsIgnoreCase(o.getConfidence()));
+        if (hasInsufficient) return "INSUFFICIENT_DATA";
+        boolean hasLow = observations.stream().anyMatch(o -> "LOW".equalsIgnoreCase(o.getConfidence()));
+        if (hasLow) return "LOW";
+        boolean hasMedium = observations.stream().anyMatch(o -> "MEDIUM".equalsIgnoreCase(o.getConfidence()));
+        if (hasMedium) return "MEDIUM";
+        boolean hasHigh = observations.stream().anyMatch(o -> "HIGH".equalsIgnoreCase(o.getConfidence()));
+        return hasHigh ? "HIGH" : "INSUFFICIENT_DATA";
+    }
+
     private Optional<MarketObservation> findLatestMetric(List<MarketObservation> observations, String metricType) {
         return observations.stream()
                 .filter(o -> metricType.equalsIgnoreCase(o.getMetricType()))
@@ -270,6 +288,8 @@ public class MarketIntelligenceService {
                 .methodology(obs.getMethodology())
                 .confidence(obs.getConfidence())
                 .isProjection(obs.getIsProjection())
+                .dataClassification(obs.getDataClassification())
+                .isSyntheticFixture(obs.getIsSyntheticFixture())
                 .retrievedAt(obs.getRetrievedAt())
                 .build();
     }
