@@ -1,7 +1,10 @@
 package com.skillpilot.controller;
 
+import com.skillpilot.config.FlywayMigrationSafetyConfiguration;
 import com.skillpilot.dto.request.MaintenanceModeRequest;
+import com.skillpilot.dto.request.BackupRestoreVerificationRequest;
 import com.skillpilot.dto.response.AdminAuditLogResponse;
+import com.skillpilot.dto.response.DatabaseBackupResponse;
 import com.skillpilot.dto.response.SystemErrorResponse;
 import com.skillpilot.entity.AdminAuditLog;
 import com.skillpilot.entity.DatabaseBackup;
@@ -15,6 +18,7 @@ import com.skillpilot.service.SystemOperationsService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.flywaydb.core.Flyway;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
@@ -28,6 +32,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import javax.sql.DataSource;
 import java.io.File;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +47,14 @@ public class AdminOperationsController {
     private final DatabaseBackupService backupService;
     private final SystemErrorLogService errorLogService;
     private final AdminAuditService auditService;
+    private final DataSource dataSource;
+    private final Flyway flyway;
+
+    // --- DATABASE SAFETY STATUS ---
+    @GetMapping("/database-safety")
+    public ResponseEntity<FlywayMigrationSafetyConfiguration.DatabaseSafetyReport> getDatabaseSafetyStatus() {
+        return ResponseEntity.ok(FlywayMigrationSafetyConfiguration.inspectReadOnly(dataSource, flyway));
+    }
 
     // --- SYSTEM HEALTH & METRICS ---
     @GetMapping("/health")
@@ -123,20 +136,30 @@ public class AdminOperationsController {
 
     // --- DATABASE BACKUPS ---
     @GetMapping("/backups")
-    public ResponseEntity<List<DatabaseBackup>> getAllBackups() {
+    public ResponseEntity<List<DatabaseBackupResponse>> getAllBackups() {
         return ResponseEntity.ok(backupService.getAllBackups());
     }
 
     @PostMapping("/backups")
-    public ResponseEntity<DatabaseBackup> createBackup(
+    public ResponseEntity<DatabaseBackupResponse> createBackup(
             @AuthenticationPrincipal SecurityUser user,
             HttpServletRequest request
     ) {
-        DatabaseBackup backup = backupService.createBackup(
+        DatabaseBackupResponse backup = backupService.createBackup(
                 user != null ? user.getUser() : null,
                 request.getRemoteAddr()
         );
         return new ResponseEntity<>(backup, HttpStatus.CREATED);
+    }
+
+    @PostMapping("/backups/{backupId}/verify-restore")
+    public ResponseEntity<DatabaseBackupResponse> verifyBackupRestore(
+            @PathVariable String backupId,
+            @Valid @RequestBody BackupRestoreVerificationRequest request,
+            @AuthenticationPrincipal SecurityUser user,
+            HttpServletRequest servletRequest
+    ) {
+        return ResponseEntity.ok(backupService.verifyRestore(backupId, user.getUser(), servletRequest.getRemoteAddr()));
     }
 
     @GetMapping("/backups/{backupId}/download")

@@ -33,9 +33,30 @@ public class DatabaseBackup {
     @Column(name = "checksum_sha256", nullable = false, length = 64)
     private String checksumSha256;
 
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false, length = 30)
     @Builder.Default
-    private String status = "VERIFIED"; // PENDING, VERIFIED, FAILED
+    private String status = "QUEUED";
+
+    @Column(name = "format_version", length = 50)
+    private String formatVersion;
+
+    @Column(name = "application_version", length = 50)
+    private String applicationVersion;
+
+    @Column(name = "schema_version", length = 20)
+    private String schemaVersion;
+
+    @Column(name = "manifest_json", columnDefinition = "LONGTEXT")
+    private String manifestJson;
+
+    @Column(name = "restore_verified_at")
+    private LocalDateTime restoreVerifiedAt;
+
+    @Column(name = "verification_database", length = 64)
+    private String verificationDatabase;
+
+    @Column(name = "verification_error", length = 1000)
+    private String verificationError;
 
     @Column(name = "created_by", nullable = false, length = 150)
     private String createdBy;
