@@ -33,17 +33,14 @@ public class AdminMarketImportController {
             @RequestParam(defaultValue = "false") boolean apply,
             @AuthenticationPrincipal SecurityUser user
     ) {
+        if (apply) {
+            return ResponseEntity.badRequest().build();
+        }
         try {
             byte[] bytes = file.getBytes();
             ByteArrayInputStream is = new ByteArrayInputStream(bytes);
             CsvValidationPreviewResponse preview = csvImportService.validateCsvFile(
                     is, file.getOriginalFilename());
-            if (apply && Boolean.TRUE.equals(preview.getValid())) {
-                String adminEmail = user != null ? user.getUsername() : "admin@skillpilot.io";
-                ByteArrayInputStream isApply = new ByteArrayInputStream(bytes);
-                String schema = type != null ? type : preview.getDetectedSchema();
-                csvImportService.applyValidatedCsv(isApply, schema, adminEmail);
-            }
             return ResponseEntity.ok(preview);
         } catch (Exception e) {
             log.error("Failed to read uploaded file: {}", e.getMessage(), e);
@@ -58,15 +55,12 @@ public class AdminMarketImportController {
             @RequestBody String csvContent,
             @AuthenticationPrincipal SecurityUser user
     ) {
+        if (apply) {
+            return ResponseEntity.badRequest().build();
+        }
         byte[] bytes = csvContent.getBytes(StandardCharsets.UTF_8);
         ByteArrayInputStream is = new ByteArrayInputStream(bytes);
         CsvValidationPreviewResponse preview = csvImportService.validateCsvFile(is, "upload.csv");
-        if (apply && Boolean.TRUE.equals(preview.getValid())) {
-            String adminEmail = user != null ? user.getUsername() : "admin@skillpilot.io";
-            ByteArrayInputStream isApply = new ByteArrayInputStream(bytes);
-            String schema = type != null ? type : preview.getDetectedSchema();
-            csvImportService.applyValidatedCsv(isApply, schema, adminEmail);
-        }
         return ResponseEntity.ok(preview);
     }
 

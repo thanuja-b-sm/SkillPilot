@@ -4,6 +4,7 @@ import com.skillpilot.dto.request.BulkApproveRequest;
 import com.skillpilot.dto.request.PublishStagedCareersRequest;
 import com.skillpilot.dto.request.StagedReviewActionRequest;
 import com.skillpilot.dto.response.DataIngestionRunResponse;
+import com.skillpilot.dto.response.DatasetImportPreviewResponse;
 import com.skillpilot.dto.response.MarketSourceHealthResponse;
 import com.skillpilot.dto.response.StagedCareerResponse;
 import com.skillpilot.entity.DataIngestionRun;
@@ -18,11 +19,15 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -55,13 +60,73 @@ public class AdminIngestionController {
             @AuthenticationPrincipal SecurityUser user
     ) {
         String effectiveSource = source != null && !source.isBlank() ? source : (querySource != null ? querySource : "ONET");
-        String adminEmail = user != null ? user.getUsername() : "admin@skillpilot.io";
-        DataIngestionRun run;
-        if ("ESCO".equalsIgnoreCase(effectiveSource)) {
-            run = pipelineService.runEscoIngestion("MANUAL", adminEmail);
-        } else {
-            run = pipelineService.runOnetIngestion("MANUAL", adminEmail);
+        if (healthService.isRetiredSource(effectiveSource)) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                    "Provider " + effectiveSource.toUpperCase() + " is retired. Only ONET and DCS are active.");
         }
+        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED,
+                "Automated " + effectiveSource + " pull is unavailable. Use /api/admin/ingestion/imports/preview and /stage with an approved release file.");
+    }
+
+    @PostMapping(value = "/imports/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<DatasetImportPreviewResponse> previewDatasetImportFile(
+            @RequestParam("provider") String provider,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "sourceVersion", required = false) String sourceVersion,
+            @RequestParam(value = "developmentFixture", defaultValue = "false") boolean developmentFixture
+    ) {
+        try {
+            return ResponseEntity.ok(pipelineService.previewDatasetImport(
+                    provider, file.getBytes(), sourceVersion, developmentFixture));
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+    }
+
+    @PostMapping(value = "/imports/preview-text", consumes = MediaType.TEXT_PLAIN_VALUE)
+    public ResponseEntity<DatasetImportPreviewResponse> previewDatasetImportText(
+            @RequestParam("provider") String provider,
+            @RequestParam(value = "sourceVersion", required = false) String sourceVersion,
+            @RequestParam(value = "developmentFixture", defaultValue = "false") boolean developmentFixture,
+            @RequestBody String content
+    ) {
+        return ResponseEntity.ok(pipelineService.previewDatasetImport(
+                provider, content.getBytes(StandardCharsets.UTF_8), sourceVersion, developmentFixture));
+    }
+
+    @PostMapping(value = "/imports/stage", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<DataIngestionRunResponse> stageDatasetImportFile(
+            @RequestParam("provider") String provider,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "sourceVersion", required = false) String sourceVersion,
+            @RequestParam(value = "developmentFixture", defaultValue = "false") boolean developmentFixture,
+            @AuthenticationPrincipal SecurityUser user,
+            HttpServletRequest request
+    ) {
+        try {
+            String adminId = user != null ? user.getId() : "system";
+            String adminEmail = user != null ? user.getUsername() : "system";
+            DataIngestionRun run = pipelineService.stageDatasetImport(
+                    provider, file.getBytes(), sourceVersion, developmentFixture, adminId, adminEmail, request.getRemoteAddr());
+            return new ResponseEntity<>(toRunResponse(run), HttpStatus.CREATED);
+        } catch (Exception e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+    }
+
+    @PostMapping(value = "/imports/stage-text", consumes = MediaType.TEXT_PLAIN_VALUE)
+    public ResponseEntity<DataIngestionRunResponse> stageDatasetImportText(
+            @RequestParam("provider") String provider,
+            @RequestParam(value = "sourceVersion", required = false) String sourceVersion,
+            @RequestParam(value = "developmentFixture", defaultValue = "false") boolean developmentFixture,
+            @RequestBody String content,
+            @AuthenticationPrincipal SecurityUser user,
+            HttpServletRequest request
+    ) {
+        String adminId = user != null ? user.getId() : "system";
+        String adminEmail = user != null ? user.getUsername() : "system";
+        DataIngestionRun run = pipelineService.stageDatasetImport(
+                provider, content.getBytes(StandardCharsets.UTF_8), sourceVersion, developmentFixture, adminId, adminEmail, request.getRemoteAddr());
         return new ResponseEntity<>(toRunResponse(run), HttpStatus.CREATED);
     }
 
@@ -128,12 +193,20 @@ public class AdminIngestionController {
 
     @PostMapping("/sources/{source}/test")
     public ResponseEntity<MarketSourceHealthResponse> testSourceConnection(@PathVariable String source) {
+        if (healthService.isRetiredSource(source)) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                    "Provider " + source.toUpperCase() + " is retired and cannot be tested for live connectivity.");
+        }
         MarketSourceHealthResponse result = healthService.testSourceConnection(source);
         return ResponseEntity.ok(result);
     }
 
     @PostMapping("/sources/{source}/refresh")
     public ResponseEntity<MarketSourceHealthResponse> refreshSource(@PathVariable String source) {
+        if (healthService.isRetiredSource(source)) {
+            throw new ResponseStatusException(HttpStatus.GONE,
+                    "Provider " + source.toUpperCase() + " is retired and cannot be refreshed.");
+        }
         healthService.testSourceConnection(source);
         return ResponseEntity.ok(healthService.getSourceHealth(source));
     }

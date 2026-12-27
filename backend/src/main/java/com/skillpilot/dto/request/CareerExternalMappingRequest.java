@@ -13,7 +13,7 @@ public class CareerExternalMappingRequest {
     @NotBlank(message = "Career ID is required")
     private String careerId;
 
-    @NotBlank(message = "Source is required (ONET, ESCO, BLS, ILOSTAT, DCS, ADZUNA)")
+    @NotBlank(message = "Source is required (active: ONET, DCS)")
     private String source;
 
     @NotBlank(message = "External ID is required")

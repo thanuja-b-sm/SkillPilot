@@ -37,8 +37,6 @@ public class MarketIntelligenceService {
     private final MarketSourceMetadataRepository sourceMetadataRepository;
     private final CareerExternalMappingRepository mappingRepository;
     private final CareerRepository careerRepository;
-    private final BlsMarketAdapter blsMarketAdapter;
-    private final AdzunaMarketAdapter adzunaMarketAdapter;
 
     @Transactional
     public CareerMarketProfileResponse getCareerMarketProfile(String careerId, String requestedGeography) {
@@ -47,9 +45,6 @@ public class MarketIntelligenceService {
 
         String geo = (requestedGeography != null && !requestedGeography.isBlank()) ?
                 requestedGeography.toUpperCase() : "LK";
-
-        // Enrich live data if US and credentials configured
-        enrichLiveMarketDataIfStale(career, geo);
 
         List<MarketObservation> observations = observationRepository
                 .findByCareerIdAndGeographyOrderByRetrievedAtDesc(careerId, geo);
@@ -149,9 +144,11 @@ public class MarketIntelligenceService {
             });
         }
 
-        String primarySource = "LK".equalsIgnoreCase(geo)
-                ? "Department of Census and Statistics (DCS) Sri Lanka"
-                : "U.S. Bureau of Labor Statistics (BLS)";
+        String primarySource = attributions.isEmpty()
+                ? (sourceNames.isEmpty() ? "UNAVAILABLE" : String.join(", ", sourceNames))
+                : attributions.stream()
+                    .map(CareerMarketProfileResponse.SourceAttributionItem::getDisplayName)
+                    .collect(Collectors.joining(", "));
 
         List<String> topEmployers = "LK".equalsIgnoreCase(geo)
                 ? Arrays.asList("Dialog Axiata", "Sysco LABS", "Virtusa", "WSO2", "MillenniumIT")
@@ -244,75 +241,6 @@ public class MarketIntelligenceService {
                 obs.getId(), career.getId(), obs.getMetricType());
 
         return toObservationResponse(obs);
-    }
-
-    /**
-     * Enriches market data from live providers (BLS & Adzuna) for supported geographies.
-     * Respects 12-hour TTL: Only fetches if no valid observations exist within 12 hours.
-     * Appends new observations into MySQL without mutating historical records.
-     */
-    private void enrichLiveMarketDataIfStale(Career career, String geo) {
-        if (!"US".equalsIgnoreCase(geo)) {
-            // For Sri Lanka and other markets, rely strictly on authoritative local sources
-            return;
-        }
-
-        try {
-            List<MarketObservation> existing = observationRepository
-                    .findByCareerIdAndGeographyOrderByRetrievedAtDesc(career.getId(), "US");
-
-            LocalDateTime twelveHoursAgo = LocalDateTime.now().minusHours(12);
-            boolean hasRecentBls = existing.stream()
-                    .anyMatch(o -> "BLS".equalsIgnoreCase(o.getSource()) && o.getRetrievedAt().isAfter(twelveHoursAgo));
-            boolean hasRecentAdzuna = existing.stream()
-                    .anyMatch(o -> "ADZUNA".equalsIgnoreCase(o.getSource()) && o.getRetrievedAt().isAfter(twelveHoursAgo));
-
-            // 1. Enrich from BLS if stale and configured
-            if (!hasRecentBls && blsMarketAdapter.isConfigured()) {
-                List<CareerExternalMapping> mappings = mappingRepository.findByCareerId(career.getId());
-                Optional<CareerExternalMapping> socMapping = mappings.stream()
-                        .filter(m -> "ONET".equalsIgnoreCase(m.getSource()) || "BLS".equalsIgnoreCase(m.getSource()))
-                        .findFirst();
-
-                if (socMapping.isPresent()) {
-                    String socCode = socMapping.get().getExternalId();
-                    List<MarketObservation> blsObsList = blsMarketAdapter.fetchObservationsForSoc(socCode, career.getId());
-                    for (MarketObservation obs : blsObsList) {
-                        obs.setCareer(career);
-                        // Deduplication: Avoid storing identical value if already present
-                        boolean duplicate = existing.stream().anyMatch(e ->
-                                Objects.equals(e.getMetricType(), obs.getMetricType()) &&
-                                Objects.equals(e.getNumericValue(), obs.getNumericValue()) &&
-                                "BLS".equalsIgnoreCase(e.getSource()));
-                        if (!duplicate) {
-                            observationRepository.save(obs);
-                            log.info("Saved new live BLS observation [{}] for career [{}]", obs.getMetricType(), career.getTitle());
-                        }
-                    }
-                }
-            }
-
-            // 2. Enrich from Adzuna if stale and configured
-            if (!hasRecentAdzuna && adzunaMarketAdapter.isConfigured()) {
-                List<MarketObservation> adzunaObsList = adzunaMarketAdapter.fetchVacancyObservations(
-                        career.getId(), career.getTitle(), "US");
-                for (MarketObservation obs : adzunaObsList) {
-                    obs.setCareer(career);
-                    boolean duplicate = existing.stream().anyMatch(e ->
-                            Objects.equals(e.getMetricType(), obs.getMetricType()) &&
-                            Objects.equals(e.getNumericValue(), obs.getNumericValue()) &&
-                            "ADZUNA".equalsIgnoreCase(e.getSource()));
-                    if (!duplicate) {
-                        observationRepository.save(obs);
-                        log.info("Saved new live Adzuna vacancy observation for career [{}] ({} vacancies)",
-                                career.getTitle(), obs.getNumericValue());
-                    }
-                }
-            }
-        } catch (Exception e) {
-            // External provider errors must never crash market profile retrieval
-            log.warn("Enrichment error for career [{}] in [{}]: {}", career.getTitle(), geo, e.getMessage());
-        }
     }
 
     private Optional<MarketObservation> findLatestMetric(List<MarketObservation> observations, String metricType) {

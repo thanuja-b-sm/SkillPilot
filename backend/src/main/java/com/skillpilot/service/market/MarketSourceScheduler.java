@@ -27,10 +27,10 @@ public class MarketSourceScheduler {
         }
 
         try {
-            log.info("MarketSourceScheduler: Verifying health and refresh states across all 6 labor market sources...");
-            // Non-intrusive health verification
-            healthService.getAllSourceHealth().forEach(h -> {
-                log.debug("Source [{}] status: {}", h.getSource(), h.getStatus());
+            log.info("MarketSourceScheduler: Verifying metadata status for active providers (ONET, DCS)...");
+            // Non-intrusive health check for active sources only; retired providers are never called.
+            healthService.getActiveSourceHealth().forEach(h -> {
+                log.debug("Active source [{}] status: {}", h.getSource(), h.getStatus());
             });
         } catch (Exception e) {
             log.error("MarketSourceScheduler encountered error: {}", e.getMessage(), e);

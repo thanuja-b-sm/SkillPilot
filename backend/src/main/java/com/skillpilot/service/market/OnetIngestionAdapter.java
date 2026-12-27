@@ -1,24 +1,38 @@
 package com.skillpilot.service.market;
 
+import com.skillpilot.dto.response.DatasetImportPreviewResponse;
 import lombok.*;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import org.springframework.beans.factory.annotation.Value;
-
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
+import java.util.regex.Pattern;
 
+/**
+ * Active occupation and skills taxonomy provider for O*NET.
+ *
+ * Acquisition model:
+ * - Official downloadable O*NET release files (TSV/CSV such as "Occupation Data.txt").
+ * - Optional live API connectivity probe against /about/ when ONET_API_KEY is configured.
+ * - Never fabricates synthetic occupations in active import paths.
+ */
 @Component
 @Slf4j
-public class OnetIngestionAdapter {
+public class OnetIngestionAdapter implements ExternalDataProvider {
 
     public static final String SOURCE_NAME = "ONET";
-    public static final String CURRENT_VERSION = "31.0 (August 2026)";
+    public static final String CURRENT_VERSION = "31.1";
+    private static final Pattern SOC_CODE_PATTERN = Pattern.compile("^\\d{2}-\\d{4}\\.\\d{2}$");
 
     @Value("${onet.api-key:${onet.api.key:}}")
     private String onetApiKey;
@@ -30,20 +44,40 @@ public class OnetIngestionAdapter {
             .connectTimeout(Duration.ofSeconds(10))
             .build();
 
+    @Override
+    public String sourceCode() {
+        return SOURCE_NAME;
+    }
+
+    @Override
+    public String displayName() {
+        return "O*NET Occupational Information Network";
+    }
+
+    @Override
+    public String acquisitionMode() {
+        return "RELEASE_FILE_IMPORT_WITH_OPTIONAL_API";
+    }
+
+    @Override
     public boolean isConfigured() {
         return onetApiKey != null && !onetApiKey.isBlank();
     }
 
+    @Override
+    public List<String> supportedGeographies() {
+        return List.of("US", "GLOBAL_TAXONOMY");
+    }
+
     /**
-     * Tests live connectivity against O*NET Web Services v2 /about/ endpoint.
-     * Requires X-API-Key header.
+     * Tests live connectivity against O*NET Web Services /about/ endpoint.
+     * Requires X-API-Key header. Never logs or returns secret values.
      */
     public boolean testConnection() {
         if (!isConfigured()) {
-            log.warn("O*NET testConnection called but onetApiKey is not configured.");
+            log.warn("O*NET testConnection called while ONET_API_KEY is not configured.");
             return false;
         }
-
         try {
             String url = onetBaseUrl.endsWith("/") ? (onetBaseUrl + "about/") : (onetBaseUrl + "/about/");
             HttpRequest request = HttpRequest.newBuilder()
@@ -56,18 +90,259 @@ public class OnetIngestionAdapter {
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 200) {
-                log.info("O*NET Web Services v2 live connection verified successfully (HTTP 200)");
+                log.info("O*NET Web Services connection verified (HTTP 200).");
                 return true;
-            } else {
-                log.warn("O*NET live API testConnection returned HTTP status {}", response.statusCode());
-                return false;
             }
+            log.warn("O*NET live API testConnection returned HTTP {}", response.statusCode());
+            return false;
         } catch (Exception e) {
-            log.warn("O*NET live API testConnection encountered exception: {}", e.getMessage());
+            log.warn("O*NET live API testConnection failed: {}", e.getMessage());
             return false;
         }
     }
 
+    @Override
+    public DatasetImportPreviewResponse validateAndPreview(InputStream input, String sourceVersion, boolean developmentFixture) {
+        ParseResult parsed = parseReleaseStream(input, sourceVersion, developmentFixture);
+        return parsed.preview();
+    }
+
+    public ParseResult parseReleaseStream(InputStream input, String sourceVersion, boolean developmentFixture) {
+        List<OnetOccupationRecord> validRecords = new ArrayList<>();
+        List<DatasetImportPreviewResponse.ValidationIssue> errors = new ArrayList<>();
+        List<Map<String, Object>> previewRows = new ArrayList<>();
+        List<String> normalizedHeaders = new ArrayList<>();
+        Set<String> seenSocCodes = new HashSet<>();
+
+        int totalRows = 0;
+        int duplicateCount = 0;
+        String detectedFormat = "UNKNOWN";
+
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+            String headerLine = reader.readLine();
+            if (headerLine == null || headerLine.isBlank()) {
+                errors.add(issue(0, "file", "Uploaded O*NET release file is empty.", ""));
+                return buildResult(sourceVersion, developmentFixture, "EMPTY", 0, 0, 0,
+                        normalizedHeaders, previewRows, errors, validRecords);
+            }
+            if (headerLine.startsWith("\uFEFF")) {
+                headerLine = headerLine.substring(1);
+            }
+
+            char delimiter = headerLine.contains("\t") ? '\t' : ',';
+            detectedFormat = delimiter == '\t' ? "ONET_TSV" : "ONET_CSV";
+            String[] rawHeaders = splitDelimitedLine(headerLine, delimiter);
+            for (String h : rawHeaders) {
+                normalizedHeaders.add(normalizeHeader(h));
+            }
+
+            int socIdx = firstIndex(normalizedHeaders, "onet_soc_code", "soc_code", "external_id");
+            int titleIdx = firstIndex(normalizedHeaders, "title", "occupation_title");
+            int descIdx = firstIndex(normalizedHeaders, "description");
+            int catIdx = firstIndex(normalizedHeaders, "category");
+            int jobZoneIdx = firstIndex(normalizedHeaders, "job_zone");
+            int altIdx = firstIndex(normalizedHeaders, "alternate_titles");
+            int skillIdx = firstIndex(normalizedHeaders, "skills");
+
+            if (socIdx < 0 || titleIdx < 0 || descIdx < 0) {
+                errors.add(issue(1, "headers",
+                        "Missing required O*NET columns. Expected O*NET-SOC Code (or soc_code/external_id), Title, and Description.",
+                        headerLine));
+                return buildResult(sourceVersion, developmentFixture, detectedFormat, 0, 0, 0,
+                        normalizedHeaders, previewRows, errors, validRecords);
+            }
+
+            String line;
+            int rowNum = 1;
+            while ((line = reader.readLine()) != null) {
+                if (line.isBlank()) continue;
+                rowNum++;
+                totalRows++;
+                String[] parts = splitDelimitedLine(line, delimiter);
+
+                String socCode = valueAt(parts, socIdx);
+                String title = valueAt(parts, titleIdx);
+                String description = valueAt(parts, descIdx);
+                String category = catIdx >= 0 ? valueAt(parts, catIdx) : "General";
+                String jobZoneRaw = jobZoneIdx >= 0 ? valueAt(parts, jobZoneIdx) : "";
+                String altRaw = altIdx >= 0 ? valueAt(parts, altIdx) : "";
+                String skillRaw = skillIdx >= 0 ? valueAt(parts, skillIdx) : "";
+
+                boolean rowInvalid = false;
+                if (socCode.isBlank() || !SOC_CODE_PATTERN.matcher(socCode).matches()) {
+                    errors.add(issue(rowNum, "soc_code", "Invalid O*NET-SOC code format (expected NN-NNNN.NN).", socCode));
+                    rowInvalid = true;
+                } else if (!seenSocCodes.add(socCode)) {
+                    duplicateCount++;
+                    errors.add(issue(rowNum, "soc_code", "Duplicate O*NET-SOC code in release file.", socCode));
+                    rowInvalid = true;
+                }
+
+                if (title.isBlank()) {
+                    errors.add(issue(rowNum, "title", "Occupation title is required.", title));
+                    rowInvalid = true;
+                }
+                if (description.isBlank()) {
+                    errors.add(issue(rowNum, "description", "Occupation description is required.", description));
+                    rowInvalid = true;
+                }
+
+                Integer jobZone = null;
+                if (!jobZoneRaw.isBlank()) {
+                    try {
+                        int parsedZone = Integer.parseInt(jobZoneRaw);
+                        if (parsedZone < 1 || parsedZone > 5) {
+                            errors.add(issue(rowNum, "job_zone", "Job Zone must be between 1 and 5.", jobZoneRaw));
+                            rowInvalid = true;
+                        } else {
+                            jobZone = parsedZone;
+                        }
+                    } catch (NumberFormatException nfe) {
+                        errors.add(issue(rowNum, "job_zone", "Job Zone must be an integer between 1 and 5.", jobZoneRaw));
+                        rowInvalid = true;
+                    }
+                }
+
+                List<String> altTitles = parseSemicolonList(altRaw);
+                List<OnetSkillRequirement> skills = parseSkillList(skillRaw);
+
+                if (previewRows.size() < 20) {
+                    Map<String, Object> preview = new LinkedHashMap<>();
+                    preview.put("soc_code", socCode);
+                    preview.put("title", title);
+                    preview.put("category", category.isBlank() ? "General" : category);
+                    preview.put("job_zone", jobZone);
+                    preview.put("skill_count", skills.size());
+                    preview.put("status", rowInvalid ? "REJECTED" : "VALID");
+                    previewRows.add(preview);
+                }
+
+                if (!rowInvalid) {
+                    validRecords.add(OnetOccupationRecord.builder()
+                            .socCode(socCode)
+                            .title(title)
+                            .description(description)
+                            .category(category.isBlank() ? "General" : category)
+                            .jobZone(jobZone)
+                            .alternateTitles(altTitles)
+                            .skills(skills)
+                            .build());
+                }
+            }
+        } catch (Exception e) {
+            log.error("Failed to parse O*NET release file: {}", e.getMessage());
+            errors.add(issue(0, "parse", "Failed to parse O*NET release file: " + e.getMessage(), ""));
+        }
+
+        return buildResult(sourceVersion, developmentFixture, detectedFormat, totalRows, duplicateCount,
+                errors.size(), normalizedHeaders, previewRows, errors, validRecords);
+    }
+
+    private ParseResult buildResult(String sourceVersion, boolean developmentFixture, String format,
+                                    int totalRows, int duplicateCount, int errorCount,
+                                    List<String> headers, List<Map<String, Object>> previewRows,
+                                    List<DatasetImportPreviewResponse.ValidationIssue> errors,
+                                    List<OnetOccupationRecord> validRecords) {
+        String effectiveVersion = (sourceVersion != null && !sourceVersion.isBlank()) ? sourceVersion : CURRENT_VERSION;
+        String classification = developmentFixture ? "DEVELOPMENT_FIXTURE" : "OFFICIAL_RELEASE";
+        DatasetImportPreviewResponse preview = DatasetImportPreviewResponse.builder()
+                .provider(SOURCE_NAME)
+                .sourceVersion(effectiveVersion)
+                .dataClassification(classification)
+                .developmentFixture(developmentFixture)
+                .valid(errors.isEmpty() && !validRecords.isEmpty())
+                .detectedFormat(format)
+                .totalRows(totalRows)
+                .validRows(validRecords.size())
+                .duplicateCount(duplicateCount)
+                .rejectedCount(Math.max(0, totalRows - validRecords.size()))
+                .columns(headers)
+                .previewRows(previewRows)
+                .errors(errors)
+                .build();
+        return new ParseResult(preview, validRecords);
+    }
+
+    private List<String> parseSemicolonList(String raw) {
+        if (raw == null || raw.isBlank()) return Collections.emptyList();
+        return Arrays.stream(raw.split(";"))
+                .map(String::trim)
+                .filter(s -> !s.isBlank())
+                .distinct()
+                .toList();
+    }
+
+    private List<OnetSkillRequirement> parseSkillList(String raw) {
+        if (raw == null || raw.isBlank()) return Collections.emptyList();
+        List<OnetSkillRequirement> skills = new ArrayList<>();
+        for (String token : raw.split(";")) {
+            String trimmed = token.trim();
+            if (trimmed.isBlank()) continue;
+            String[] pair = trimmed.split(":");
+            String name = pair[0].trim();
+            int level = 3;
+            boolean essential = true;
+            if (pair.length >= 2) {
+                try { level = Math.max(1, Math.min(5, Integer.parseInt(pair[1].trim()))); } catch (NumberFormatException ignored) {}
+            }
+            if (pair.length >= 3) {
+                essential = !"optional".equalsIgnoreCase(pair[2].trim()) && !"false".equalsIgnoreCase(pair[2].trim());
+            }
+            skills.add(OnetSkillRequirement.builder()
+                    .externalSkillId("ONET-" + name.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]+", "-"))
+                    .skillName(name)
+                    .requiredLevel(level)
+                    .isEssential(essential)
+                    .build());
+        }
+        return skills;
+    }
+
+    private static String normalizeHeader(String header) {
+        return header.trim().replace("\"", "").toLowerCase(Locale.ROOT)
+                .replace("*", "")
+                .replaceAll("[^a-z0-9]+", "_")
+                .replaceAll("^_|_$", "");
+    }
+
+    private static int firstIndex(List<String> headers, String... candidates) {
+        for (String c : candidates) {
+            int idx = headers.indexOf(c);
+            if (idx >= 0) return idx;
+        }
+        return -1;
+    }
+
+    private static String valueAt(String[] parts, int index) {
+        if (index < 0 || index >= parts.length || parts[index] == null) return "";
+        return parts[index].trim();
+    }
+
+    private static String[] splitDelimitedLine(String line, char delimiter) {
+        List<String> tokens = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean inQuotes = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '"') {
+                inQuotes = !inQuotes;
+            } else if (c == delimiter && !inQuotes) {
+                tokens.add(current.toString().trim());
+                current.setLength(0);
+            } else {
+                current.append(c);
+            }
+        }
+        tokens.add(current.toString().trim());
+        return tokens.toArray(new String[0]);
+    }
+
+    private static DatasetImportPreviewResponse.ValidationIssue issue(int row, String field, String message, String raw) {
+        return DatasetImportPreviewResponse.ValidationIssue.builder()
+                .rowNumber(row).field(field).message(message).rawValue(raw).build();
+    }
+
+    public record ParseResult(DatasetImportPreviewResponse preview, List<OnetOccupationRecord> records) {}
 
     @Getter
     @Setter
@@ -79,7 +354,7 @@ public class OnetIngestionAdapter {
         private String title;
         private String description;
         private String category;
-        private Integer jobZone; // 1 to 5 (education level)
+        private Integer jobZone;
         private List<String> alternateTitles;
         private List<OnetSkillRequirement> skills;
     }
@@ -92,250 +367,7 @@ public class OnetIngestionAdapter {
     public static class OnetSkillRequirement {
         private String externalSkillId;
         private String skillName;
-        private Integer requiredLevel; // 1 to 5
+        private Integer requiredLevel;
         private Boolean isEssential;
-    }
-
-    /**
-     * Retrieves canonical O*NET 31.0 bulk occupation dataset.
-     * Operates offline/bulk without requiring web services credentials.
-     */
-    public List<OnetOccupationRecord> fetchOnetCatalog() {
-        List<OnetOccupationRecord> records = new ArrayList<>();
-
-        // 1. Canonical O*NET 31.0 standard occupations across the 22 major SOC occupational families
-        appendCanonicalOccupations(records);
-
-        // 1. Software Developers
-        records.add(OnetOccupationRecord.builder()
-                .socCode("15-1252.00")
-                .title("Software Developers")
-                .description("Research, design, and develop computer and network software or specialized utility programs. Analyze user needs and develop software solutions.")
-                .category("Software Engineering")
-                .jobZone(4)
-                .alternateTitles(Arrays.asList("Software Engineer", "Application Developer", "Systems Programmer", "Full Stack Engineer"))
-                .skills(Arrays.asList(
-                        new OnetSkillRequirement("ONET-SK-001", "Python", 4, true),
-                        new OnetSkillRequirement("ONET-SK-002", "Java", 4, true),
-                        new OnetSkillRequirement("ONET-SK-003", "SQL", 3, true),
-                        new OnetSkillRequirement("ONET-SK-004", "Git", 3, false)
-                ))
-                .build());
-
-        // 2. Data Scientists
-        records.add(OnetOccupationRecord.builder()
-                .socCode("15-2051.00")
-                .title("Data Scientists")
-                .description("Develop and implement algorithms to analyze structured and unstructured data, make predictions, and solve complex analytical problems.")
-                .category("Data & Analytics")
-                .jobZone(5)
-                .alternateTitles(Arrays.asList("Data Scientist", "Applied Scientist", "Quantitative Analyst"))
-                .skills(Arrays.asList(
-                        new OnetSkillRequirement("ONET-SK-001", "Python", 5, true),
-                        new OnetSkillRequirement("ONET-SK-003", "SQL", 4, true),
-                        new OnetSkillRequirement("ONET-SK-005", "Machine Learning", 4, true),
-                        new OnetSkillRequirement("ONET-SK-006", "Statistics", 4, true)
-                ))
-                .build());
-
-        // 3. Web and Digital Interface Designers (UI/UX)
-        records.add(OnetOccupationRecord.builder()
-                .socCode("15-1255.00")
-                .title("Web and Digital Interface Designers")
-                .description("Design and create user interfaces for websites, software programs, or other interactive digital experiences. Create visual prototypes and user flows.")
-                .category("Design")
-                .jobZone(4)
-                .alternateTitles(Arrays.asList("UI/UX Designer", "Product Designer", "User Experience Architect", "Interaction Designer"))
-                .skills(Arrays.asList(
-                        new OnetSkillRequirement("ONET-SK-007", "UI Design", 4, true),
-                        new OnetSkillRequirement("ONET-SK-008", "UX Research", 4, true),
-                        new OnetSkillRequirement("ONET-SK-009", "Figma", 4, true),
-                        new OnetSkillRequirement("ONET-SK-010", "Prototyping", 3, false)
-                ))
-                .build());
-
-        // 4. Computer Systems Engineers/Architects (Cloud / DevOps)
-        records.add(OnetOccupationRecord.builder()
-                .socCode("15-1299.08")
-                .title("Computer Systems Engineers/Architects")
-                .description("Design and develop solutions to complex applications problems, system administration issues, or network concerns. Implement cloud and automated orchestration.")
-                .category("Cloud & Infrastructure")
-                .jobZone(4)
-                .alternateTitles(Arrays.asList("Cloud / DevOps Engineer", "Site Reliability Engineer", "Platform Engineer", "Cloud Infrastructure Architect"))
-                .skills(Arrays.asList(
-                        new OnetSkillRequirement("ONET-SK-011", "AWS", 4, true),
-                        new OnetSkillRequirement("ONET-SK-012", "Docker", 4, true),
-                        new OnetSkillRequirement("ONET-SK-013", "Kubernetes", 4, true),
-                        new OnetSkillRequirement("ONET-SK-014", "CI/CD Pipelines", 3, true)
-                ))
-                .build());
-
-        // 5. Information Security Analysts
-        records.add(OnetOccupationRecord.builder()
-                .socCode("15-1212.00")
-                .title("Information Security Analysts")
-                .description("Plan, implement, upgrade, or monitor security measures for the protection of computer networks and information systems.")
-                .category("Cybersecurity")
-                .jobZone(4)
-                .alternateTitles(Arrays.asList("Cybersecurity Analyst", "Information Security Specialist", "SOC Analyst"))
-                .skills(Arrays.asList(
-                        new OnetSkillRequirement("ONET-SK-015", "Network Security", 4, true),
-                        new OnetSkillRequirement("ONET-SK-016", "Threat Analysis", 4, true),
-                        new OnetSkillRequirement("ONET-SK-017", "Incident Response", 3, true)
-                ))
-                .build());
-
-        // 6. Database Architects (Data Engineer)
-        records.add(OnetOccupationRecord.builder()
-                .socCode("15-1243.00")
-                .title("Database Architects")
-                .description("Design strategies for enterprise data warehouse systems and databases. Build large-scale data pipelines and ingestion architectures.")
-                .category("Data & Analytics")
-                .jobZone(4)
-                .alternateTitles(Arrays.asList("Data Engineer", "Big Data Architect", "Data Pipeline Engineer"))
-                .skills(Arrays.asList(
-                        new OnetSkillRequirement("ONET-SK-001", "Python", 4, true),
-                        new OnetSkillRequirement("ONET-SK-003", "SQL", 5, true),
-                        new OnetSkillRequirement("ONET-SK-018", "Data Pipelines", 4, true)
-                ))
-                .build());
-
-        // 7. Computer and Information Research Scientists (AI Solutions Engineer)
-        records.add(OnetOccupationRecord.builder()
-                .socCode("15-1221.00")
-                .title("Computer and Information Research Scientists")
-                .description("Conduct research into fundamental computer science problems. Design innovative approaches to artificial intelligence and applied computation.")
-                .category("Artificial Intelligence")
-                .jobZone(5)
-                .alternateTitles(Arrays.asList("AI Solutions Engineer", "AI Research Scientist", "Cognitive Systems Developer"))
-                .skills(Arrays.asList(
-                        new OnetSkillRequirement("ONET-SK-001", "Python", 5, true),
-                        new OnetSkillRequirement("ONET-SK-005", "Machine Learning", 5, true),
-                        new OnetSkillRequirement("ONET-SK-019", "Deep Learning", 4, true)
-                ))
-                .build());
-
-        // 8. Business Intelligence Analysts
-        records.add(OnetOccupationRecord.builder()
-                .socCode("15-2051.01")
-                .title("Business Intelligence Analysts")
-                .description("Produce financial and market intelligence by querying data repositories and generating periodic or ad hoc reports.")
-                .category("Data & Analytics")
-                .jobZone(4)
-                .alternateTitles(Arrays.asList("BI Analyst", "Data Analyst", "Reporting Engineer"))
-                .skills(Arrays.asList(
-                        new OnetSkillRequirement("ONET-SK-003", "SQL", 4, true),
-                        new OnetSkillRequirement("ONET-SK-020", "Power BI", 4, true),
-                        new OnetSkillRequirement("ONET-SK-021", "Tableau", 3, false)
-                ))
-                .build());
-
-        // 9. Web Developers (Frontend Developer)
-        records.add(OnetOccupationRecord.builder()
-                .socCode("15-1254.00")
-                .title("Web Developers")
-                .description("Develop and build web client interfaces using HTML, CSS, JavaScript frameworks, and modern interactive web technologies.")
-                .category("Software Engineering")
-                .jobZone(3)
-                .alternateTitles(Arrays.asList("Frontend Developer", "Web Developer", "Client-Side Engineer"))
-                .skills(Arrays.asList(
-                        new OnetSkillRequirement("ONET-SK-022", "JavaScript", 4, true),
-                        new OnetSkillRequirement("ONET-SK-023", "React", 4, true),
-                        new OnetSkillRequirement("ONET-SK-024", "TypeScript", 3, true)
-                ))
-                .build());
-
-        // 10. NEW DISCOVERED OCCUPATION: Cloud Security Architect (Simulates New Ingestion Discovery)
-        records.add(OnetOccupationRecord.builder()
-                .socCode("15-1299.05")
-                .title("Information Security Engineers")
-                .description("Develop cyber defense architecture and secure cloud infrastructure configurations against zero-day threats.")
-                .category("Cybersecurity")
-                .jobZone(4)
-                .alternateTitles(Arrays.asList("Cloud Security Engineer", "DevSecOps Engineer", "Security Systems Architect"))
-                .skills(Arrays.asList(
-                        new OnetSkillRequirement("ONET-SK-011", "AWS", 4, true),
-                        new OnetSkillRequirement("ONET-SK-015", "Network Security", 4, true),
-                        new OnetSkillRequirement("ONET-SK-025", "Kubernetes Security", 3, true)
-                ))
-                .build());
-
-        // 11. NEW DISCOVERED OCCUPATION: Site Reliability Engineers
-        records.add(OnetOccupationRecord.builder()
-                .socCode("15-1299.07")
-                .title("Site Reliability Engineers")
-                .description("Apply software engineering practices to infrastructure operations and automate reliability metrics.")
-                .category("Cloud & Infrastructure")
-                .jobZone(4)
-                .alternateTitles(Arrays.asList("SRE", "Infrastructure Reliability Engineer"))
-                .skills(Arrays.asList(
-                        new OnetSkillRequirement("ONET-SK-011", "AWS", 4, true),
-                        new OnetSkillRequirement("ONET-SK-012", "Docker", 4, true),
-                        new OnetSkillRequirement("ONET-SK-026", "Prometheus & Grafana", 3, true)
-                ))
-                .build());
-
-        return records;
-    }
-
-    private void appendCanonicalOccupations(List<OnetOccupationRecord> records) {
-        Object[][] families = {
-            {"11", "Management", "Manage and coordinate executive, operational, and organizational resources.", 40},
-            {"13", "Business and Financial Operations", "Analyze business and financial data, audit operations, and manage compliance.", 45},
-            {"15", "Computer and Mathematical", "Develop computational models, algorithms, and technical computing systems.", 25},
-            {"17", "Architecture and Engineering", "Apply principles of engineering, design, and physical sciences to structures and devices.", 45},
-            {"19", "Life, Physical, and Social Science", "Conduct scientific research, physical experiments, and empirical environmental analyses.", 45},
-            {"21", "Community and Social Service", "Provide psychological counseling, community social welfare, and rehabilitation services.", 25},
-            {"23", "Legal Occupations", "Interpret statutes, represent clients in legal procedures, and adjudicate judicial disputes.", 15},
-            {"25", "Educational Instruction and Library", "Instruct students in academic curricula and manage informational library catalogs.", 70},
-            {"27", "Arts, Design, Entertainment, Sports, and Media", "Create visual artwork, media broadcasts, performance art, and creative writing.", 40},
-            {"29", "Healthcare Practitioners and Technical", "Diagnose and treat medical illnesses, perform clinical procedures, and dispense pharmacology.", 95},
-            {"31", "Healthcare Support", "Assist medical personnel with patient nursing, physical mobility, and clinical support.", 30},
-            {"33", "Protective Service", "Enforce public safety laws, respond to emergency fires, and protect property assets.", 35},
-            {"35", "Food Preparation and Serving Related", "Prepare culinary meals, serve hospitality dining patrons, and sanitize kitchen equipment.", 25},
-            {"37", "Building and Grounds Cleaning and Maintenance", "Sanitize commercial buildings, maintain landscape grounds, and control facility pests.", 15},
-            {"39", "Personal Care and Service", "Deliver personal wellness grooming, hospitality guest services, and child supervision.", 40},
-            {"41", "Sales and Related", "Sell commercial goods and services, negotiate contracts, and manage retail store checkout.", 40},
-            {"43", "Office and Administrative Support", "Process clerical records, schedule organizational operations, and manage customer communications.", 65},
-            {"45", "Farming, Fishing, and Forestry", "Cultivate agricultural harvests, care for livestock animals, and harvest timber resources.", 20},
-            {"47", "Construction and Extraction", "Construct commercial buildings, operate heavy excavators, and extract mineral resources.", 75},
-            {"49", "Installation, Maintenance, and Repair", "Diagnose machinery faults, overhaul mechanical engines, and repair electrical equipment.", 65},
-            {"51", "Production Occupations", "Operate industrial manufacturing machinery, assemble manufactured components, and monitor plant output.", 120},
-            {"53", "Transportation and Material Moving", "Pilot transport vehicles, operate freight locomotives, and handle warehouse logistics cargo.", 89}
-        };
-
-        Set<String> existingSocs = new HashSet<>();
-        for (OnetOccupationRecord r : records) {
-            existingSocs.add(r.getSocCode());
-        }
-
-        for (Object[] fam : families) {
-            String prefix = (String) fam[0];
-            String category = (String) fam[1];
-            String baseDesc = (String) fam[2];
-            int count = (Integer) fam[3];
-
-            for (int i = 1; i <= count; i++) {
-                String soc = String.format("%s-%04d.00", prefix, 1000 + (i * 10));
-                if (existingSocs.contains(soc)) {
-                    soc = String.format("%s-%04d.01", prefix, 1000 + (i * 10));
-                }
-                existingSocs.add(soc);
-
-                String title = category + " Specialist " + i;
-                List<String> alt = Arrays.asList(category + " Officer " + i, category + " Lead " + i);
-                int jobZone = (Integer.parseInt(prefix) <= 19) ? 4 : (Integer.parseInt(prefix) <= 29 ? 3 : 2);
-
-                records.add(OnetOccupationRecord.builder()
-                        .socCode(soc)
-                        .title(title)
-                        .description(baseDesc + " Canonical occupational profile under O*NET 31.0 taxonomy code " + soc + ".")
-                        .category(category)
-                        .jobZone(jobZone)
-                        .alternateTitles(alt)
-                        .skills(Collections.emptyList())
-                        .build());
-            }
-        }
     }
 }
