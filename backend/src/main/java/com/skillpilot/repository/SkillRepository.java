@@ -26,4 +26,5 @@ public interface SkillRepository extends JpaRepository<Skill, String> {
 
     long countByIsActiveTrue();
     Optional<Skill> findByName(String name);
+    Optional<Skill> findByNameIgnoreCase(String name);
 }
