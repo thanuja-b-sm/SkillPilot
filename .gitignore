@@ -53,3 +53,5 @@ desktop.ini
 
 # ---- Test Coverage ----------------------------------------
 coverage/
+frontend/playwright-report/
+frontend/test-results/

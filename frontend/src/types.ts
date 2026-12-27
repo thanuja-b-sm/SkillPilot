@@ -784,8 +784,16 @@ export interface MarketSourceHealth {
   sourceName?: string;
   displayName: string;
   sourceType?: string;
-  status: 'HEALTHY' | 'DEGRADED' | 'NOT_CONFIGURED' | 'AUTHENTICATION_FAILED' | 'CONFIGURED' | 'AVAILABLE' | 'UNAVAILABLE' | 'FAILED' | 'DISABLED' | string;
+  status: string;
+  acquisitionMode?: string;
+  freshnessStatus?: 'CURRENT' | 'STALE' | 'UNKNOWN' | 'NOT_IMPORTED' | 'RETIRED' | string;
   currentRelease?: string;
+  latestImportedRelease?: string;
+  lastImportedAt?: string;
+  publishedRecordCount?: number;
+  pendingReviewCount?: number;
+  failedRunCount?: number;
+  recommendedAction?: string;
   currentVersion?: string;
   supportedGeographies?: string[];
   coverageGeographies?: string;

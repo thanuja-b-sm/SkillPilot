@@ -38,6 +38,7 @@ export const AdminOverviewWorkspace: React.FC<AdminOverviewWorkspaceProps> = ({ 
     recentErrors, 
     recentAuditLogs, 
     backups,
+    databaseSafety,
     resolveError, 
     refreshOverview, 
     isLoadingOverview,
@@ -358,16 +359,22 @@ export const AdminOverviewWorkspace: React.FC<AdminOverviewWorkspaceProps> = ({ 
                 <div className="text-[10px] text-slate-400 mt-1">Telemetry Exception Events</div>
               </div>
 
-              <div 
-                onClick={() => onNavigate('audit')}
+              <div
+                onClick={() => onNavigate('operations')}
                 className="bg-slate-950/60 p-3 rounded-lg border border-slate-800 hover:border-slate-700 cursor-pointer transition"
               >
-                <span className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Recent Admin Actions</span>
-                <span className="font-mono font-bold text-white text-sm">
-                  {recentAuditLogs.length > 0 ? recentAuditLogs[0].action : 'NONE'}
+                <span className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Database Safety</span>
+                <span className={`font-mono font-bold text-xs ${
+                  !databaseSafety
+                    ? 'text-slate-400'
+                    : databaseSafety.upgradeBlocked
+                    ? 'text-rose-400'
+                    : 'text-emerald-400'
+                }`}>
+                  {databaseSafety ? `V${databaseSafety.currentVersion} (${databaseSafety.compatibilityStatus})` : 'UNAVAILABLE'}
                 </span>
                 <div className="text-[10px] text-slate-400 truncate mt-1">
-                  By {recentAuditLogs.length > 0 ? (recentAuditLogs[0].actorEmail || 'system') : 'n/a'}
+                  {databaseSafety ? (databaseSafety.upgradeBlocked ? 'Upgrade blocked' : 'Migration safe') : 'Status unavailable'}
                 </div>
               </div>
 

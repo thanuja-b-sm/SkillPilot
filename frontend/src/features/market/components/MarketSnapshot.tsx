@@ -277,13 +277,15 @@ export const MarketSnapshot: React.FC<MarketSnapshotProps> = ({ careerId, career
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
                     <span>
-                      Sources: <span className="text-slate-300 font-medium">{sourcesList}</span>
+                      Source: <span className="text-slate-300 font-medium">{sourcesList}</span>
+                      {' · '}
+                      <span className="text-slate-400">{selectedGeography === 'LK' ? 'Sri Lanka context (no live vacancy feed)' : 'Historical US reference observation'}</span>
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <span className="text-slate-400">
-                      Classification: <span className="text-indigo-300 font-mono font-medium">{marketProfile.dataClassification || 'OFFICIAL_BULK_DATA'}</span>
+                      Classification: <span className="text-indigo-300 font-mono font-medium">{marketProfile.dataClassification || 'HISTORICAL_RECORD'}</span>
                     </span>
                     <span className="text-slate-400">
                       Coverage: <span className="text-slate-200 font-mono">{coverageText}</span>

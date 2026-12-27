@@ -489,10 +489,35 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                         </div>
 
                         <div className="text-xs text-slate-400 space-y-1.5 pt-1 border-t border-slate-800/60">
-                          <div>Release: <span className="text-slate-200 font-mono">{src.currentRelease || src.currentVersion || 'Not imported'}</span></div>
+                          <div>Latest Imported Release: <span className="text-slate-200 font-mono">{src.latestImportedRelease || src.currentRelease || 'Not imported'}</span></div>
+                          <div>Freshness: <span className={`font-mono font-semibold ${
+                            src.freshnessStatus === 'CURRENT' ? 'text-emerald-400'
+                              : src.freshnessStatus === 'STALE' ? 'text-amber-300'
+                              : 'text-slate-300'
+                          }`}>{src.freshnessStatus || 'UNKNOWN'}</span></div>
                           <div>Geography: <span className="text-indigo-400 font-mono font-medium">{src.coverageGeographies || (srcKey === 'DCS' ? 'LK' : 'US / Global Taxonomy')}</span></div>
-                          {src.lastSuccessAt && (
-                            <div className="text-[11px] text-slate-500">Last Verified/Imported: <span className="text-emerald-400">{new Date(src.lastSuccessAt).toLocaleString()}</span></div>
+                          <div className="grid grid-cols-3 gap-2 pt-1">
+                            <div className="bg-slate-950/60 border border-slate-800 rounded p-1.5 text-center">
+                              <div className="text-[10px] text-slate-500">Published</div>
+                              <div className="font-mono font-bold text-white">{src.publishedRecordCount ?? 0}</div>
+                            </div>
+                            <div className="bg-slate-950/60 border border-slate-800 rounded p-1.5 text-center">
+                              <div className="text-[10px] text-slate-500">Pending</div>
+                              <div className="font-mono font-bold text-amber-300">{src.pendingReviewCount ?? 0}</div>
+                            </div>
+                            <div className="bg-slate-950/60 border border-slate-800 rounded p-1.5 text-center">
+                              <div className="text-[10px] text-slate-500">Failed Runs</div>
+                              <div className="font-mono font-bold text-rose-400">{src.failedRunCount ?? 0}</div>
+                            </div>
+                          </div>
+                          {src.lastImportedAt && (
+                            <div className="text-[11px] text-slate-500">Last Imported: <span className="text-emerald-400">{new Date(src.lastImportedAt).toLocaleString()}</span></div>
+                          )}
+                          {src.recommendedAction && (
+                            <div className="p-2 rounded bg-indigo-950/30 border border-indigo-900/50 text-indigo-200 text-[11px] mt-1">
+                              <span className="font-bold block text-indigo-300 text-[10px] uppercase">Next Action</span>
+                              {src.recommendedAction}
+                            </div>
                           )}
                           {src.lastError && (
                             <div className="p-2 rounded bg-amber-950/30 border border-amber-900/50 text-amber-200 text-[11px] mt-2">

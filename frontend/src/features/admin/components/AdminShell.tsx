@@ -1,48 +1,70 @@
 import React, { useState } from 'react';
 import { useApp } from '../../../context/AppContext';
 import { useAdminCenter } from '../hooks/useAdminCenter';
-import { 
-  Activity, 
-  Briefcase, 
-  Layers, 
-  HelpCircle, 
-  BookOpen, 
-  Users, 
-  LifeBuoy, 
-  Sliders, 
-  ShieldCheck, 
-  Server, 
-  RefreshCw, 
-  ArrowLeft, 
-  ShieldAlert,
+import {
+  Activity,
+  Briefcase,
+  Layers,
+  HelpCircle,
+  BookOpen,
+  Users,
+  LifeBuoy,
+  Sliders,
+  ShieldCheck,
+  Server,
+  RefreshCw,
+  ArrowLeft,
+  ChevronDown,
   ChevronRight,
   LogOut,
   FileText,
   Menu,
   X,
-  ExternalLink,
   Shield,
   Database,
   Sparkles,
   BarChart3
 } from 'lucide-react';
 
-export type AdminWorkspaceKey = 
-  | 'overview' 
+export type AdminWorkspaceKey =
+  | 'overview'
   | 'analytics'
-  | 'matching' 
+  | 'matching'
   | 'ai'
-  | 'assessment' 
-  | 'resources' 
-  | 'users' 
-  | 'support' 
-  | 'operations' 
-  | 'audit' 
-  | 'careers' 
-  | 'skills' 
+  | 'assessment'
+  | 'resources'
+  | 'users'
+  | 'support'
+  | 'operations'
+  | 'audit'
+  | 'careers'
+  | 'skills'
   | 'integrity'
   | 'ingestion';
 
+export type AdminNavGroupKey = 'catalog' | 'data' | 'operations' | 'intelligence';
+
+export interface AdminNavItemMeta {
+  key: AdminWorkspaceKey;
+  label: string;
+  description: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: number;
+  badgeColor?: string;
+}
+
+export interface AdminNavGroupMeta {
+  key: AdminNavGroupKey;
+  label: string;
+  items: AdminNavItemMeta[];
+}
+
+export const ADMIN_WORKSPACE_KEYS: AdminWorkspaceKey[] = [
+  'careers', 'skills', 'assessment', 'resources',
+  'ingestion', 'integrity',
+  'overview', 'users', 'support', 'operations', 'audit',
+  'analytics', 'matching', 'ai'
+];
 
 interface AdminShellProps {
   activeWorkspace: AdminWorkspaceKey;
@@ -60,6 +82,12 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   const { userProfile, navigateTo, logout } = useApp();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<Record<AdminNavGroupKey, boolean>>({
+    catalog: true,
+    data: true,
+    operations: true,
+    intelligence: true,
+  });
 
   const {
     maintenanceState,
@@ -68,122 +96,264 @@ export const AdminShell: React.FC<AdminShellProps> = ({
     ticketStats,
     recentErrors,
     skills,
+    careers,
+    questions,
     refreshOverview,
-    isLoadingOverview
+    isLoadingOverview,
+    databaseSafety
   } = adminCenter;
 
   const openTicketsCount = ticketStats?.openCount ?? ticketStats?.openTickets ?? 0;
   const unresolvedErrorsCount = recentErrors.filter(e => !e.isResolved).length;
-  const activeSkillsCount = skills.length;
 
-  const primaryNavItems: Array<{
-    key: AdminWorkspaceKey;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    badge?: number;
-    badgeColor?: string;
-  }> = [
-    { key: 'overview', label: 'Platform Overview', icon: Activity },
-    { key: 'analytics', label: 'Product Intelligence', icon: BarChart3 },
-    { key: 'matching', label: 'Intelligence (v5.0)', icon: Sliders },
-    { key: 'ai', label: 'AI Experience (Gemini)', icon: Sparkles },
-    { key: 'assessment', label: 'Assessment (12Q)', icon: HelpCircle },
-    { key: 'resources', label: 'Learning Catalog', icon: BookOpen },
-    { key: 'users', label: 'User Directory', icon: Users },
-    { 
-      key: 'support', 
-      label: 'Support Queue', 
-      icon: LifeBuoy, 
-      badge: openTicketsCount > 0 ? openTicketsCount : undefined, 
-      badgeColor: 'bg-amber-950 text-amber-300 border border-amber-800' 
+  const navGroups: AdminNavGroupMeta[] = [
+    {
+      key: 'catalog',
+      label: 'Catalog',
+      items: [
+        {
+          key: 'careers',
+          label: 'Careers & Roles',
+          description: 'Manage occupations, requirements, education, and orientation profiles.',
+          icon: Briefcase,
+          badge: careers.length > 0 ? careers.length : undefined,
+        },
+        {
+          key: 'skills',
+          label: 'Skills & Taxonomy',
+          description: 'Maintain skills, categories, and prerequisite DAG relationships.',
+          icon: Layers,
+          badge: skills.length > 0 ? skills.length : undefined,
+        },
+        {
+          key: 'assessment',
+          label: 'Assessments',
+          description: 'Configure questionnaire sections, options, and skill mappings.',
+          icon: HelpCircle,
+          badge: questions.length > 0 ? questions.length : undefined,
+        },
+        {
+          key: 'resources',
+          label: 'Learning Resources',
+          description: 'Curate and verify learning materials mapped to skill gaps.',
+          icon: BookOpen,
+        },
+      ],
     },
-    { 
-      key: 'operations', 
-      label: 'Operations & Safety', 
-      icon: Server, 
-      badge: unresolvedErrorsCount > 0 ? unresolvedErrorsCount : undefined, 
-      badgeColor: 'bg-rose-950 text-rose-300 border border-rose-800' 
+    {
+      key: 'data',
+      label: 'Data',
+      items: [
+        {
+          key: 'ingestion',
+          label: 'Data Ingestion & Releases',
+          description: 'Manage O*NET and Sri Lanka DCS source health, previews, staging, and publishing.',
+          icon: Database,
+        },
+        {
+          key: 'integrity',
+          label: 'Dataset Integrity',
+          description: 'Audit catalog consistency, missing links, and dataset readiness.',
+          icon: ShieldCheck,
+        },
+      ],
     },
-    { key: 'audit', label: 'Audit Trail', icon: FileText },
+    {
+      key: 'operations',
+      label: 'Operations',
+      items: [
+        {
+          key: 'overview',
+          label: 'Platform Overview',
+          description: 'Live operational health, database safety, backup state, and pending queues.',
+          icon: Activity,
+        },
+        {
+          key: 'users',
+          label: 'User Directory',
+          description: 'Search accounts, inspect profiles, and manage account status or roles.',
+          icon: Users,
+        },
+        {
+          key: 'support',
+          label: 'Support Queue',
+          description: 'Review and resolve student support tickets with full audit history.',
+          icon: LifeBuoy,
+          badge: openTicketsCount > 0 ? openTicketsCount : undefined,
+          badgeColor: 'bg-amber-950 text-amber-300 border border-amber-800',
+        },
+        {
+          key: 'operations',
+          label: 'Database, Backup & Ops',
+          description: 'Monitor migration safety, backups, isolated restore checks, errors, and maintenance.',
+          icon: Server,
+          badge: unresolvedErrorsCount > 0 ? unresolvedErrorsCount : undefined,
+          badgeColor: 'bg-rose-950 text-rose-300 border border-rose-800',
+        },
+        {
+          key: 'audit',
+          label: 'Audit Trail',
+          description: 'Inspect immutable records of sensitive administrative actions.',
+          icon: FileText,
+        },
+      ],
+    },
+    {
+      key: 'intelligence',
+      label: 'Intelligence',
+      items: [
+        {
+          key: 'analytics',
+          label: 'Product Analytics',
+          description: 'Review usage funnels, engagement, and feature telemetry.',
+          icon: BarChart3,
+        },
+        {
+          key: 'matching',
+          label: 'Matching Engine',
+          description: 'Inspect and publish deterministic career matching configurations.',
+          icon: Sliders,
+        },
+        {
+          key: 'ai',
+          label: 'AI Experience',
+          description: 'Inspect AI provider configuration, guardrails, and fallback telemetry.',
+          icon: Sparkles,
+        },
+      ],
+    },
   ];
 
-  const secondaryNavItems: Array<{
-    key: AdminWorkspaceKey;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    badge?: number;
-  }> = [
-    { key: 'careers', label: 'Careers & Roles (12)', icon: Briefcase },
-    { key: 'skills', label: 'Skills DAG (38)', icon: Layers, badge: activeSkillsCount > 0 ? activeSkillsCount : undefined },
-    { key: 'integrity', label: 'Dataset Integrity', icon: ShieldCheck },
-    { key: 'ingestion', label: 'Data Ingestion Center', icon: Database },
-  ];
+  const activeGroup = navGroups.find(g => g.items.some(i => i.key === activeWorkspace)) ?? navGroups[2];
+  const activeItem = activeGroup.items.find(i => i.key === activeWorkspace) ?? navGroups[2].items[0];
 
+  const toggleGroup = (key: AdminNavGroupKey) => {
+    setExpandedGroups(prev => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const renderNavGroups = (onAfterSelect?: () => void) => (
+    <div className="space-y-3 text-xs">
+      {navGroups.map(group => {
+        const isExpanded = expandedGroups[group.key];
+        return (
+          <div key={group.key} className="space-y-0.5">
+            {!isSidebarCollapsed && (
+              <button
+                type="button"
+                aria-expanded={isExpanded}
+                onClick={() => toggleGroup(group.key)}
+                data-testid={`admin-group-${group.key}`}
+                className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-bold text-slate-400 hover:text-white uppercase tracking-wider cursor-pointer rounded"
+              >
+                <span>{group.label}</span>
+                {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+              </button>
+            )}
+            {(isExpanded || isSidebarCollapsed) && (
+              <div className="space-y-0.5">
+                {group.items.map(item => {
+                  const Icon = item.icon;
+                  const isActive = activeWorkspace === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      data-testid={`admin-nav-${item.key}`}
+                      onClick={() => {
+                        onSelectWorkspace(item.key);
+                        onAfterSelect?.();
+                      }}
+                      className={`w-full flex items-center ${isSidebarCollapsed ? 'justify-center p-2' : 'justify-between px-2.5 py-1.5'} rounded-lg text-xs font-medium transition cursor-pointer ${
+                        isActive
+                          ? 'bg-indigo-600 text-white font-semibold shadow-sm'
+                          : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
+                      }`}
+                      title={item.label}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                        {!isSidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      </div>
+                      {!isSidebarCollapsed && item.badge !== undefined && (
+                        <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono shrink-0 ${item.badgeColor || 'bg-slate-800 text-slate-300'}`}>
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 
   return (
-    <div className="w-screen h-screen overflow-hidden flex flex-col bg-slate-950 text-slate-100 font-sans select-none">
-      {/* ========================================================= */}
-      {/* 1. ADMIN COMMAND HEADER (Occupies top full width)        */}
-      {/* ========================================================= */}
+    <div className="w-screen h-screen overflow-hidden flex flex-col bg-slate-950 text-slate-100 font-sans">
+      {/* 1. ADMIN COMMAND HEADER */}
       <header className="h-14 bg-slate-900 border-b border-slate-800/90 px-4 flex items-center justify-between shrink-0 z-30">
-        {/* Left: Branding & System State */}
-        <div className="flex items-center gap-3">
-          {/* Mobile menu toggle */}
+        <div className="flex items-center gap-3 min-w-0">
           <button
+            type="button"
             onClick={() => setIsMobileSidebarOpen(prev => !prev)}
             className="md:hidden p-1.5 text-slate-400 hover:text-white rounded-lg transition"
-            title="Toggle Menu"
+            aria-label="Toggle admin navigation"
           >
             {isMobileSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
 
-          {/* Platform Identity */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 shrink-0">
             <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white text-xs shadow-md shadow-indigo-500/20">
               <Shield className="w-4 h-4" />
             </div>
             <div>
               <div className="font-extrabold text-white text-sm tracking-tight flex items-center gap-1.5 leading-none">
                 SkillPilot Admin
-                <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 border border-indigo-700/80">
-                  CONTROL PLANE
-                </span>
               </div>
               <p className="text-[10px] text-slate-400 font-medium leading-tight mt-0.5 hidden sm:block">
-                Master Governance & Operations
+                {activeGroup.label} / {activeItem.label}
               </p>
             </div>
           </div>
 
           <span className="text-slate-700 hidden lg:inline">|</span>
 
-          {/* Live Telemetry Status Pills */}
           <div className="hidden lg:flex items-center gap-2.5 text-[11px]">
             <div className="flex items-center gap-1.5 bg-slate-950/80 px-2.5 py-1 rounded-md border border-slate-800">
               <span className={`w-2 h-2 rounded-full ${
                 maintenanceState?.isMaintenanceMode ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400'
               }`} />
               <span className="font-semibold text-slate-200">
-                {maintenanceState?.isMaintenanceMode ? 'MAINTENANCE MODE' : 'OPERATIONAL'}
+                {maintenanceState?.isMaintenanceMode ? 'MAINTENANCE' : 'OPERATIONAL'}
               </span>
             </div>
 
+            {databaseSafety && (
+              <div className="flex items-center gap-1 text-slate-400 font-mono">
+                <span>DB:</span>
+                <strong className={databaseSafety.upgradeBlocked ? 'text-rose-400' : 'text-emerald-400'}>
+                  V{databaseSafety.currentVersion}
+                </strong>
+              </div>
+            )}
+
             <div className="flex items-center gap-1 text-slate-400 font-mono">
               <span>Dataset:</span>
-              <strong className="text-indigo-400">{systemHealth?.activeDatasetVersion || 'golden-2026.10'}</strong>
+              <strong className="text-indigo-400">{systemHealth?.activeDatasetVersion || 'Unavailable'}</strong>
             </div>
 
             <div className="flex items-center gap-1 text-slate-400 font-mono">
-              <span>Intelligence:</span>
-              <strong className="text-cyan-400">{activeConfig?.version || 'config-v5.0'}</strong>
+              <span>Engine:</span>
+              <strong className="text-cyan-400">{activeConfig?.version || 'Unavailable'}</strong>
             </div>
           </div>
         </div>
 
-        {/* Right: Actions, Cross-App Switcher, Admin Profile, Logout */}
-        <div className="flex items-center gap-2.5">
-          {/* Telemetry Refresh */}
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
+            type="button"
             onClick={() => refreshOverview()}
             disabled={isLoadingOverview}
             className="p-1.5 hover:bg-slate-800 text-slate-400 hover:text-white rounded-lg transition cursor-pointer"
@@ -192,17 +362,15 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             <RefreshCw className={`w-4 h-4 ${isLoadingOverview ? 'animate-spin text-indigo-400' : ''}`} />
           </button>
 
-          {/* EXPLICIT CROSS-APPLICATION SWITCH: "Student Portal" */}
           <button
+            type="button"
             onClick={() => navigateTo('results')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 hover:text-white border border-slate-700 rounded-lg transition cursor-pointer shadow-xs"
-            title="Switch from Control Plane to Student Portal View"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 hover:text-white border border-slate-700 rounded-lg transition cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Student Portal</span>
+            <span className="hidden sm:inline">Student Portal</span>
           </button>
 
-          {/* Admin Identity Badge */}
           <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-slate-800">
             <div className="w-7 h-7 rounded-lg bg-indigo-950 border border-indigo-700/60 flex items-center justify-center font-bold text-indigo-300 text-xs shrink-0">
               {userProfile.name ? userProfile.name.charAt(0) : 'A'}
@@ -211,111 +379,33 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               <span className="text-xs font-bold text-white block truncate max-w-[110px]">
                 {userProfile.name || 'Administrator'}
               </span>
-              <span className="text-[10px] text-indigo-400 font-mono block">ROLE_ADMIN</span>
+              <span className="text-[10px] text-indigo-400 font-mono block">ADMIN</span>
             </div>
           </div>
 
-          {/* Logout */}
           <button
+            type="button"
             onClick={logout}
             className="p-1.5 hover:bg-red-950/50 hover:text-red-400 text-slate-400 rounded-lg transition border border-transparent hover:border-red-900/50 cursor-pointer"
-            title="Terminate Administrative Session"
+            title="Sign out"
           >
             <LogOut className="w-4 h-4" />
           </button>
         </div>
       </header>
 
-      {/* ========================================================= */}
-      {/* 2. BODY CONTAINER: SIDEBAR + SCROLLABLE WORKSPACE        */}
-      {/* ========================================================= */}
+      {/* 2. BODY: FOUR-GROUP SIDEBAR + WORKSPACE */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* Persistent Left Sidebar */}
-        <aside className={`
-          ${isSidebarCollapsed ? 'w-16' : 'w-60'}
-          bg-slate-900/90 border-r border-slate-800/80 flex flex-col shrink-0 transition-all duration-200 z-20
-          hidden md:flex
-        `}>
-          {/* Sidebar Navigation */}
-          <div className="flex-1 overflow-y-auto p-2.5 space-y-4 text-xs">
-            {/* Primary Operations Section */}
-            <div>
-              {!isSidebarCollapsed && (
-                <div className="px-2 pb-1 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                  Primary Operations
-                </div>
-              )}
-              <div className="space-y-0.5">
-                {primaryNavItems.map(item => {
-                  const Icon = item.icon;
-                  const isActive = activeWorkspace === item.key;
-                  return (
-                    <button
-                      key={item.key}
-                      onClick={() => onSelectWorkspace(item.key)}
-                      className={`w-full flex items-center ${isSidebarCollapsed ? 'justify-center p-2' : 'justify-between px-2.5 py-1.5'} rounded-lg text-xs font-medium transition cursor-pointer ${
-                        isActive 
-                          ? 'bg-indigo-600 text-white font-semibold shadow-sm' 
-                          : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
-                      }`}
-                      title={item.label}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                        {!isSidebarCollapsed && <span>{item.label}</span>}
-                      </div>
-                      {!isSidebarCollapsed && item.badge !== undefined && (
-                        <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${item.badgeColor || 'bg-slate-800 text-slate-300'}`}>
-                          {item.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Master Data & Governance Section */}
-            <div>
-              {!isSidebarCollapsed && (
-                <div className="px-2 pb-1 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                  Master Data & Governance
-                </div>
-              )}
-              <div className="space-y-0.5">
-                {secondaryNavItems.map(item => {
-                  const Icon = item.icon;
-                  const isActive = activeWorkspace === item.key;
-                  return (
-                    <button
-                      key={item.key}
-                      onClick={() => onSelectWorkspace(item.key)}
-                      className={`w-full flex items-center ${isSidebarCollapsed ? 'justify-center p-2' : 'justify-between px-2.5 py-1.5'} rounded-lg text-xs font-medium transition cursor-pointer ${
-                        isActive 
-                          ? 'bg-indigo-600 text-white font-semibold shadow-sm' 
-                          : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
-                      }`}
-                      title={item.label}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                        {!isSidebarCollapsed && <span>{item.label}</span>}
-                      </div>
-                      {!isSidebarCollapsed && item.badge !== undefined && (
-                        <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-800 text-slate-300">
-                          {item.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+        <aside
+          aria-label="Admin navigation"
+          className={`${isSidebarCollapsed ? 'w-16' : 'w-64'} bg-slate-900/90 border-r border-slate-800/80 flex flex-col shrink-0 transition-all duration-200 z-20 hidden md:flex`}
+        >
+          <div className="flex-1 overflow-y-auto p-3">
+            {renderNavGroups()}
           </div>
-
-          {/* Collapse Sidebar Toggle */}
-          <div className="p-2 border-t border-slate-800 flex justify-end">
+          <div className="p-2 border-t border-slate-800">
             <button
+              type="button"
               onClick={() => setIsSidebarCollapsed(prev => !prev)}
               className="p-1.5 text-slate-500 hover:text-slate-300 hover:bg-slate-800 rounded transition cursor-pointer text-[10px] w-full flex items-center justify-center gap-1 font-mono"
             >
@@ -324,60 +414,27 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           </div>
         </aside>
 
-        {/* Mobile Slide-over Sidebar */}
+        {/* Mobile Drawer */}
         {isMobileSidebarOpen && (
           <div className="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-xs md:hidden flex">
-            <div className="w-64 bg-slate-900 border-r border-slate-800 p-4 space-y-4 flex flex-col h-full animate-in slide-in-from-left duration-200">
+            <div className="w-72 bg-slate-900 border-r border-slate-800 p-4 space-y-4 flex flex-col h-full">
               <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-                <span className="font-bold text-white text-sm">Navigation Menu</span>
-                <button onClick={() => setIsMobileSidebarOpen(false)} className="text-slate-400 hover:text-white">
+                <span className="font-bold text-white text-sm">Admin Navigation</span>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileSidebarOpen(false)}
+                  className="text-slate-400 hover:text-white"
+                  aria-label="Close admin navigation"
+                >
                   <X className="w-5 h-5" />
                 </button>
               </div>
-
-              <div className="flex-1 overflow-y-auto space-y-4 text-xs">
-                <div>
-                  <div className="text-[10px] font-bold text-slate-500 uppercase pb-1">Primary</div>
-                  {primaryNavItems.map(item => (
-                    <button
-                      key={item.key}
-                      onClick={() => {
-                        onSelectWorkspace(item.key);
-                        setIsMobileSidebarOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-lg ${
-                        activeWorkspace === item.key ? 'bg-indigo-600 text-white font-bold' : 'text-slate-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      <span>{item.label}</span>
-                      {item.badge !== undefined && (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-800">{item.badge}</span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-
-                <div>
-                  <div className="text-[10px] font-bold text-slate-500 uppercase pb-1">Master Data</div>
-                  {secondaryNavItems.map(item => (
-                    <button
-                      key={item.key}
-                      onClick={() => {
-                        onSelectWorkspace(item.key);
-                        setIsMobileSidebarOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-lg ${
-                        activeWorkspace === item.key ? 'bg-indigo-600 text-white font-bold' : 'text-slate-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      <span>{item.label}</span>
-                    </button>
-                  ))}
-                </div>
+              <div className="flex-1 overflow-y-auto">
+                {renderNavGroups(() => setIsMobileSidebarOpen(false))}
               </div>
-
               <div className="pt-3 border-t border-slate-800">
                 <button
+                  type="button"
                   onClick={() => navigateTo('results')}
                   className="w-full py-2 bg-slate-800 text-slate-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5"
                 >
@@ -389,11 +446,21 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           </div>
         )}
 
-        {/* ========================================================= */}
-        {/* 3. DEDICATED SCROLLABLE ADMIN WORKSPACE                  */}
-        {/* ========================================================= */}
+        {/* Main Scrollable Workspace */}
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-950">
-          <div className="max-w-7xl mx-auto">
+          <div className="max-w-7xl mx-auto space-y-4">
+            {/* Breadcrumb & Workspace Header */}
+            <nav aria-label="Breadcrumb" className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+              <div className="flex items-center gap-1.5">
+                <span>Admin</span>
+                <ChevronRight className="w-3 h-3 text-slate-600" />
+                <span className="text-indigo-300 font-medium">{activeGroup.label}</span>
+                <ChevronRight className="w-3 h-3 text-slate-600" />
+                <span className="text-white font-semibold">{activeItem.label}</span>
+              </div>
+              <span className="text-[11px] text-slate-500 hidden sm:inline">{activeItem.description}</span>
+            </nav>
+
             {children}
           </div>
         </main>

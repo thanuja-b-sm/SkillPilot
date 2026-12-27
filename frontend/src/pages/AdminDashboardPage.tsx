@@ -1,29 +1,87 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useAdminCenter } from '../features/admin/hooks/useAdminCenter';
-import { AdminShell, AdminWorkspaceKey } from '../features/admin/components/AdminShell';
-import { ShieldAlert } from 'lucide-react';
+import { AdminShell, AdminWorkspaceKey, ADMIN_WORKSPACE_KEYS } from '../features/admin/components/AdminShell';
+import { Loader2, ShieldAlert } from 'lucide-react';
 
-// Workspaces
-import { AdminOverviewWorkspace } from '../features/admin/workspaces/AdminOverviewWorkspace';
-import { CareerWorkspace } from '../features/admin/workspaces/CareerWorkspace';
-import { SkillWorkspace } from '../features/admin/workspaces/SkillWorkspace';
-import { AssessmentWorkspace } from '../features/admin/workspaces/AssessmentWorkspace';
-import { LearningResourcesWorkspace } from '../features/admin/workspaces/LearningResourcesWorkspace';
-import { UserDirectoryWorkspace } from '../features/admin/workspaces/UserDirectoryWorkspace';
-import { SupportQueueWorkspace } from '../features/admin/workspaces/SupportQueueWorkspace';
-import { MatchingConfigWorkspace } from '../features/admin/workspaces/MatchingConfigWorkspace';
-import { DatasetIntegrityWorkspace } from '../features/admin/workspaces/DatasetIntegrityWorkspace';
-import { SystemOperationsWorkspace } from '../features/admin/workspaces/SystemOperationsWorkspace';
-import { AdminAuditWorkspace } from '../features/admin/workspaces/AdminAuditWorkspace';
-import { DataIngestionCenterWorkspace } from '../features/admin/workspaces/DataIngestionCenterWorkspace';
-import { AiControlWorkspace } from '../features/admin/workspaces/AiControlWorkspace';
-import { ProductAnalyticsWorkspace } from '../features/admin/workspaces/ProductAnalyticsWorkspace';
+const AdminOverviewWorkspace = lazy(() =>
+  import('../features/admin/workspaces/AdminOverviewWorkspace').then(m => ({ default: m.AdminOverviewWorkspace }))
+);
+const CareerWorkspace = lazy(() =>
+  import('../features/admin/workspaces/CareerWorkspace').then(m => ({ default: m.CareerWorkspace }))
+);
+const SkillWorkspace = lazy(() =>
+  import('../features/admin/workspaces/SkillWorkspace').then(m => ({ default: m.SkillWorkspace }))
+);
+const AssessmentWorkspace = lazy(() =>
+  import('../features/admin/workspaces/AssessmentWorkspace').then(m => ({ default: m.AssessmentWorkspace }))
+);
+const LearningResourcesWorkspace = lazy(() =>
+  import('../features/admin/workspaces/LearningResourcesWorkspace').then(m => ({ default: m.LearningResourcesWorkspace }))
+);
+const UserDirectoryWorkspace = lazy(() =>
+  import('../features/admin/workspaces/UserDirectoryWorkspace').then(m => ({ default: m.UserDirectoryWorkspace }))
+);
+const SupportQueueWorkspace = lazy(() =>
+  import('../features/admin/workspaces/SupportQueueWorkspace').then(m => ({ default: m.SupportQueueWorkspace }))
+);
+const MatchingConfigWorkspace = lazy(() =>
+  import('../features/admin/workspaces/MatchingConfigWorkspace').then(m => ({ default: m.MatchingConfigWorkspace }))
+);
+const DatasetIntegrityWorkspace = lazy(() =>
+  import('../features/admin/workspaces/DatasetIntegrityWorkspace').then(m => ({ default: m.DatasetIntegrityWorkspace }))
+);
+const SystemOperationsWorkspace = lazy(() =>
+  import('../features/admin/workspaces/SystemOperationsWorkspace').then(m => ({ default: m.SystemOperationsWorkspace }))
+);
+const AdminAuditWorkspace = lazy(() =>
+  import('../features/admin/workspaces/AdminAuditWorkspace').then(m => ({ default: m.AdminAuditWorkspace }))
+);
+const DataIngestionCenterWorkspace = lazy(() =>
+  import('../features/admin/workspaces/DataIngestionCenterWorkspace').then(m => ({ default: m.DataIngestionCenterWorkspace }))
+);
+const AiControlWorkspace = lazy(() =>
+  import('../features/admin/workspaces/AiControlWorkspace').then(m => ({ default: m.AiControlWorkspace }))
+);
+const ProductAnalyticsWorkspace = lazy(() =>
+  import('../features/admin/workspaces/ProductAnalyticsWorkspace').then(m => ({ default: m.ProductAnalyticsWorkspace }))
+);
+
+function readWorkspaceFromUrl(): AdminWorkspaceKey {
+  if (typeof window === 'undefined') return 'overview';
+  const param = new URLSearchParams(window.location.search).get('workspace');
+  if (param && ADMIN_WORKSPACE_KEYS.includes(param as AdminWorkspaceKey)) {
+    return param as AdminWorkspaceKey;
+  }
+  return 'overview';
+}
+
+const WorkspaceFallback: React.FC = () => (
+  <div className="py-16 flex items-center justify-center gap-2 text-xs text-slate-400">
+    <Loader2 className="w-4 h-4 animate-spin text-indigo-400" />
+    <span>Loading workspace...</span>
+  </div>
+);
 
 export const AdminDashboardPage: React.FC = () => {
   const { navigateTo } = useApp();
   const adminCenter = useAdminCenter();
-  const [activeWorkspace, setActiveWorkspace] = useState<AdminWorkspaceKey>('overview');
+  const [activeWorkspace, setActiveWorkspace] = useState<AdminWorkspaceKey>(() => readWorkspaceFromUrl());
+
+  const handleSelectWorkspace = (ws: AdminWorkspaceKey) => {
+    setActiveWorkspace(ws);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('workspace', ws);
+      window.history.replaceState({}, '', url.pathname + url.search);
+    }
+  };
+
+  useEffect(() => {
+    const onPopState = () => setActiveWorkspace(readWorkspaceFromUrl());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const { isAdmin } = adminCenter;
 
@@ -54,55 +112,30 @@ export const AdminDashboardPage: React.FC = () => {
   return (
     <AdminShell
       activeWorkspace={activeWorkspace}
-      onSelectWorkspace={setActiveWorkspace}
+      onSelectWorkspace={handleSelectWorkspace}
       adminCenter={adminCenter}
     >
-      {activeWorkspace === 'overview' && (
-        <AdminOverviewWorkspace 
-          adminCenter={adminCenter} 
-          onNavigate={(ws) => setActiveWorkspace(ws as AdminWorkspaceKey)} 
-        />
-      )}
-      {activeWorkspace === 'analytics' && (
-        <ProductAnalyticsWorkspace adminCenter={adminCenter} />
-      )}
-      {activeWorkspace === 'matching' && (
-        <MatchingConfigWorkspace adminCenter={adminCenter} />
-      )}
-      {activeWorkspace === 'ai' && (
-        <AiControlWorkspace adminCenter={adminCenter} />
-      )}
-      {activeWorkspace === 'assessment' && (
-        <AssessmentWorkspace adminCenter={adminCenter} />
-      )}
-      {activeWorkspace === 'resources' && (
-        <LearningResourcesWorkspace adminCenter={adminCenter} />
-      )}
-      {activeWorkspace === 'users' && (
-        <UserDirectoryWorkspace adminCenter={adminCenter} />
-      )}
-      {activeWorkspace === 'support' && (
-        <SupportQueueWorkspace adminCenter={adminCenter} />
-      )}
-      {activeWorkspace === 'operations' && (
-        <SystemOperationsWorkspace adminCenter={adminCenter} />
-      )}
-      {activeWorkspace === 'audit' && (
-        <AdminAuditWorkspace adminCenter={adminCenter} />
-      )}
-      {activeWorkspace === 'careers' && (
-        <CareerWorkspace adminCenter={adminCenter} />
-      )}
-      {activeWorkspace === 'skills' && (
-        <SkillWorkspace adminCenter={adminCenter} />
-      )}
-      {activeWorkspace === 'integrity' && (
-        <DatasetIntegrityWorkspace adminCenter={adminCenter} />
-      )}
-      {activeWorkspace === 'ingestion' && (
-        <DataIngestionCenterWorkspace adminCenter={adminCenter} />
-      )}
+      <Suspense fallback={<WorkspaceFallback />}>
+        {activeWorkspace === 'overview' && (
+          <AdminOverviewWorkspace
+            adminCenter={adminCenter}
+            onNavigate={(ws) => handleSelectWorkspace(ws as AdminWorkspaceKey)}
+          />
+        )}
+        {activeWorkspace === 'analytics' && <ProductAnalyticsWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'matching' && <MatchingConfigWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'ai' && <AiControlWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'assessment' && <AssessmentWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'resources' && <LearningResourcesWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'users' && <UserDirectoryWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'support' && <SupportQueueWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'operations' && <SystemOperationsWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'audit' && <AdminAuditWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'careers' && <CareerWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'skills' && <SkillWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'integrity' && <DatasetIntegrityWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'ingestion' && <DataIngestionCenterWorkspace adminCenter={adminCenter} />}
+      </Suspense>
     </AdminShell>
   );
 };
-

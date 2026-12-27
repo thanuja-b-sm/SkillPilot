@@ -125,8 +125,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     const targetPath = getPathForPage(page);
+    const samePathWithQuery = window.location.pathname === targetPath && Boolean(window.location.search);
     if (options?.replace) {
-      window.history.replaceState({ page }, '', targetPath);
+      window.history.replaceState({ page }, '', samePathWithQuery ? targetPath + window.location.search : targetPath);
     } else if (window.location.pathname !== targetPath) {
       window.history.pushState({ page }, '', targetPath);
     }
