@@ -45,6 +45,13 @@ public class CareerEvidenceService {
     private final UserQuestionAnswerRepository userQuestionAnswerRepository;
     private final ObjectMapper objectMapper;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private QuestionOptionOrientationRepository questionOptionOrientationRepository;
+
+    public void setQuestionOptionOrientationRepository(QuestionOptionOrientationRepository repo) {
+        this.questionOptionOrientationRepository = repo;
+    }
+
     // Static mapping from question options to work orientation dimensions
     private static final Map<String, List<WorkOrientationDimension>> OPTION_ORIENTATION_MAP = new HashMap<>();
 
@@ -364,6 +371,35 @@ public class CareerEvidenceService {
     }
 
     private List<WorkOrientationSignalDto> buildWorkOrientationSignals(List<UserQuestionAnswer> answers) {
+        Map<String, List<WorkOrientationDimension>> optionMap = OPTION_ORIENTATION_MAP;
+        Map<WorkOrientationDimension, Set<String>> relevantQuestionsMap = DIMENSION_RELEVANT_QUESTIONS_MAP;
+
+        // Prefer canonical DB-backed option -> orientation mappings (V35) when available
+        if (questionOptionOrientationRepository != null) {
+            List<QuestionOptionOrientation> dbMappings = questionOptionOrientationRepository.findAllWithOptionAndQuestion();
+            if (!dbMappings.isEmpty()) {
+                Map<String, List<WorkOrientationDimension>> dynamicOptionMap = new HashMap<>();
+                Map<WorkOrientationDimension, Set<String>> dynamicRelevantMap = new EnumMap<>(WorkOrientationDimension.class);
+                for (WorkOrientationDimension dim : WorkOrientationDimension.values()) {
+                    dynamicRelevantMap.put(dim, new HashSet<>());
+                }
+                for (QuestionOptionOrientation m : dbMappings) {
+                    try {
+                        WorkOrientationDimension dim = WorkOrientationDimension.valueOf(m.getDimension().toUpperCase(Locale.ROOT));
+                        String optId = m.getOption().getId();
+                        String qId = m.getOption().getQuestion().getId();
+                        dynamicOptionMap.computeIfAbsent(optId, k -> new ArrayList<>()).add(dim);
+                        dynamicRelevantMap.get(dim).add(qId);
+                    } catch (IllegalArgumentException ex) {
+                        log.warn("Ignoring unrecognized work orientation dimension [{}] on option mapping [{}]",
+                                m.getDimension(), m.getId());
+                    }
+                }
+                optionMap = dynamicOptionMap;
+                relevantQuestionsMap = dynamicRelevantMap;
+            }
+        }
+
         Map<WorkOrientationDimension, Integer> dimensionSignalCounts = new EnumMap<>(WorkOrientationDimension.class);
         for (WorkOrientationDimension dim : WorkOrientationDimension.values()) {
             dimensionSignalCounts.put(dim, 0);
@@ -378,7 +414,7 @@ public class CareerEvidenceService {
                     answeredQuestionIds.add(qId);
                 }
                 for (String optionId : optionIds) {
-                    List<WorkOrientationDimension> dimensions = OPTION_ORIENTATION_MAP.get(optionId);
+                    List<WorkOrientationDimension> dimensions = optionMap.get(optionId);
                     if (dimensions != null) {
                         for (WorkOrientationDimension dim : dimensions) {
                             dimensionSignalCounts.put(dim, dimensionSignalCounts.get(dim) + 1);
@@ -393,7 +429,7 @@ public class CareerEvidenceService {
 
         for (WorkOrientationDimension dim : WorkOrientationDimension.values()) {
             int hits = dimensionSignalCounts.get(dim);
-            Set<String> relevantQIds = DIMENSION_RELEVANT_QUESTIONS_MAP.get(dim);
+            Set<String> relevantQIds = relevantQuestionsMap.getOrDefault(dim, Collections.emptySet());
             int totalRelevant = (relevantQIds != null && !relevantQIds.isEmpty()) ? relevantQIds.size() : 1;
             int answeredRelevantCount = (int) answeredQuestionIds.stream().filter(relevantQIds::contains).count();
 

@@ -80,9 +80,19 @@ public class QuestionnaireService {
                 throw new BadRequestException("Selected options required for question: " + item.getQuestionId());
             }
 
+            Set<String> uniqueOptionIds = new LinkedHashSet<>(item.getSelectedOptionIds());
+            if (uniqueOptionIds.size() != item.getSelectedOptionIds().size()) {
+                throw new BadRequestException("Duplicate option IDs submitted for question: " + item.getQuestionId());
+            }
+
+            if ((question.getType() == QuestionType.SINGLE || question.getType() == QuestionType.SCALE)
+                    && uniqueOptionIds.size() > 1) {
+                throw new BadRequestException("Question " + item.getQuestionId() + " accepts only a single selected option (type=" + question.getType().getValue() + ").");
+            }
+
             List<String> optionTexts = new ArrayList<>();
 
-            for (String optionId : item.getSelectedOptionIds()) {
+            for (String optionId : uniqueOptionIds) {
                 QuestionOption option = questionOptionRepository.findById(optionId)
                         .orElseThrow(() -> new ResourceNotFoundException("QuestionOption", "id", optionId));
 
