@@ -1,8 +1,13 @@
 package com.skillpilot.service.market;
 
 import com.skillpilot.dto.response.MarketSourceHealthResponse;
+import com.skillpilot.entity.DataIngestionRun;
 import com.skillpilot.entity.MarketSourceMetadata;
+import com.skillpilot.repository.CareerExternalMappingRepository;
+import com.skillpilot.repository.DataIngestionRunRepository;
+import com.skillpilot.repository.MarketObservationRepository;
 import com.skillpilot.repository.MarketSourceMetadataRepository;
+import com.skillpilot.repository.StagedCareerRecordRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,6 +34,10 @@ public class MarketSourceHealthService {
     public static final Set<String> RETIRED_SOURCES = Set.of("ESCO", "BLS", "ADZUNA", "ILOSTAT");
 
     private final MarketSourceMetadataRepository metadataRepository;
+    private final DataIngestionRunRepository ingestionRunRepository;
+    private final StagedCareerRecordRepository stagedCareerRecordRepository;
+    private final CareerExternalMappingRepository careerExternalMappingRepository;
+    private final MarketObservationRepository marketObservationRepository;
     private final OnetIngestionAdapter onetIngestionAdapter;
     private final SriLankaDcsMarketAdapter dcsMarketAdapter;
 
@@ -178,21 +187,98 @@ public class MarketSourceHealthService {
         String upper = meta.getSource().toUpperCase();
         boolean configured = isSourceConfigured(upper);
         String effectiveStatus = meta.getStatus();
+        String acquisitionMode;
+        String freshnessStatus;
+        String latestImportedRelease = null;
+        LocalDateTime lastImportedAt = null;
+        long publishedCount = 0L;
+        long pendingCount = 0L;
+        long failedRunCount = 0L;
+        String recommendedAction;
+
+        List<DataIngestionRun> runs = ingestionRunRepository.findAll().stream()
+                .filter(r -> upper.equalsIgnoreCase(r.getSource()))
+                .toList();
+        failedRunCount = runs.stream().filter(r -> "FAILED".equalsIgnoreCase(r.getStatus())).count();
+        DataIngestionRun lastCompletedRun = runs.stream()
+                .filter(r -> "COMPLETED".equalsIgnoreCase(r.getStatus()) && r.getCompletedAt() != null)
+                .max(java.util.Comparator.comparing(DataIngestionRun::getCompletedAt))
+                .orElse(null);
+        if (lastCompletedRun != null) {
+            latestImportedRelease = lastCompletedRun.getSourceVersion();
+            lastImportedAt = lastCompletedRun.getCompletedAt();
+        }
+
+        pendingCount = stagedCareerRecordRepository.findAll().stream()
+                .filter(s -> upper.equalsIgnoreCase(s.getSource()) && "PENDING_REVIEW".equalsIgnoreCase(s.getReviewStatus()))
+                .count();
+
+        if ("ONET".equals(upper)) {
+            publishedCount = careerExternalMappingRepository.findBySource("ONET").size();
+            acquisitionMode = onetIngestionAdapter.acquisitionMode();
+        } else if ("DCS".equals(upper)) {
+            publishedCount = marketObservationRepository.findAll().stream()
+                    .filter(o -> "DCS".equalsIgnoreCase(o.getSource()))
+                    .count();
+            acquisitionMode = dcsMarketAdapter.acquisitionMode();
+        } else {
+            publishedCount = marketObservationRepository.findAll().stream()
+                    .filter(o -> upper.equalsIgnoreCase(o.getSource()))
+                    .count();
+            acquisitionMode = "RETIRED";
+        }
 
         if (RETIRED_SOURCES.contains(upper)) {
             effectiveStatus = "RETIRED";
             configured = false;
-        } else if ("ONET".equals(upper) && !configured && !"IMPORTED".equalsIgnoreCase(effectiveStatus)) {
-            effectiveStatus = "NOT_CONFIGURED";
-        } else if ("DCS".equals(upper) && ("HEALTHY".equalsIgnoreCase(effectiveStatus) || effectiveStatus == null)) {
-            effectiveStatus = "DATASET_NOT_IMPORTED";
+            freshnessStatus = "RETIRED";
+            recommendedAction = "No action required. Historical records remain attributed to " + upper + ".";
+        } else if ("ONET".equals(upper)) {
+            if (!configured && !"IMPORTED".equalsIgnoreCase(effectiveStatus)) {
+                effectiveStatus = "NOT_CONFIGURED";
+            }
+            if (lastImportedAt == null) {
+                freshnessStatus = publishedCount > 0 ? "UNKNOWN" : "NOT_IMPORTED";
+                recommendedAction = "Preview and stage an official O*NET downloadable release TSV/CSV in Data Ingestion.";
+            } else if (lastImportedAt.isBefore(LocalDateTime.now().minusDays(365))) {
+                freshnessStatus = "STALE";
+                recommendedAction = "Import a newer O*NET release to refresh occupation and skill taxonomy.";
+            } else {
+                freshnessStatus = "CURRENT";
+                recommendedAction = pendingCount > 0
+                        ? "Review " + pendingCount + " pending staged O*NET record(s)."
+                        : "Taxonomy is up to date.";
+            }
+        } else {
+            // DCS
+            if ("HEALTHY".equalsIgnoreCase(effectiveStatus) || effectiveStatus == null) {
+                effectiveStatus = "DATASET_NOT_IMPORTED";
+            }
+            if (lastImportedAt == null) {
+                freshnessStatus = publishedCount > 0 ? "UNKNOWN" : "NOT_IMPORTED";
+                recommendedAction = "Import an official Sri Lanka DCS Labour Force Survey release CSV/TSV.";
+            } else if (lastImportedAt.isBefore(LocalDateTime.now().minusDays(180))) {
+                freshnessStatus = "STALE";
+                recommendedAction = "Check for a newer quarterly or annual DCS Labour Force Survey release.";
+            } else {
+                freshnessStatus = "CURRENT";
+                recommendedAction = "Local Sri Lanka observations are imported and attributed to DCS.";
+            }
         }
 
         return MarketSourceHealthResponse.builder()
                 .source(meta.getSource())
                 .displayName(meta.getDisplayName())
                 .status(effectiveStatus)
+                .acquisitionMode(acquisitionMode)
+                .freshnessStatus(freshnessStatus)
                 .currentRelease(meta.getCurrentRelease())
+                .latestImportedRelease(latestImportedRelease)
+                .lastImportedAt(lastImportedAt)
+                .publishedRecordCount(publishedCount)
+                .pendingReviewCount(pendingCount)
+                .failedRunCount(failedRunCount)
+                .recommendedAction(recommendedAction)
                 .licenseType(meta.getLicenseType())
                 .termsUrl(meta.getTermsUrl())
                 .attributionText(meta.getAttributionText())

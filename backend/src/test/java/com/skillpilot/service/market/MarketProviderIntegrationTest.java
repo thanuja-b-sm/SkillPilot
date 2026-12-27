@@ -60,7 +60,10 @@ class MarketProviderIntegrationTest {
         stagedRecordRepository = mock(StagedCareerRecordRepository.class);
         auditService = mock(AdminAuditService.class);
 
-        healthService = new MarketSourceHealthService(metadataRepository, onetAdapter, dcsAdapter);
+        healthService = new MarketSourceHealthService(
+                metadataRepository, runRepository, stagedRecordRepository,
+                mappingRepository, observationRepository, onetAdapter, dcsAdapter
+        );
         pipelineService = new CareerIngestionPipelineService(
                 onetAdapter, dcsAdapter, runRepository, stagedRecordRepository,
                 careerRepository, mappingRepository, aliasRepository,
