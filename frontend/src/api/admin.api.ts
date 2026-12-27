@@ -15,6 +15,7 @@ import {
   SystemErrorEvent,
   AdminAuditLog,
   DatabaseBackupRecord,
+  DatabaseSafetyReport,
   SystemMaintenanceState,
   AdminUserSummary,
   AdminUserDetail,
@@ -117,12 +118,23 @@ export const adminApi = {
     return apiClient.get<PageResponse<AdminAuditLog>>(`/api/admin/operations/audit-logs?page=${page}&size=${size}`);
   },
 
+  getDatabaseSafetyStatus: (): Promise<DatabaseSafetyReport> => {
+    return apiClient.get<DatabaseSafetyReport>('/api/admin/operations/database-safety');
+  },
+
   getBackups: (): Promise<DatabaseBackupRecord[]> => {
     return apiClient.get<DatabaseBackupRecord[]>('/api/admin/operations/backups');
   },
 
   createBackup: (): Promise<DatabaseBackupRecord> => {
     return apiClient.post<DatabaseBackupRecord>('/api/admin/operations/backups');
+  },
+
+  verifyBackupRestore: (backupId: string): Promise<DatabaseBackupRecord> => {
+    return apiClient.post<DatabaseBackupRecord>(
+      `/api/admin/operations/backups/${encodeURIComponent(backupId)}/verify-restore`,
+      { confirmIsolatedRestore: true },
+    );
   },
 
   downloadBackup: (backupId: string, filename: string): Promise<void> => {

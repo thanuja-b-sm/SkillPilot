@@ -228,7 +228,7 @@ export const MarketSnapshot: React.FC<MarketSnapshotProps> = ({ careerId, career
                         : 'N/A'}
                     </div>
                     <p className="text-[10px] text-slate-400">
-                      {selectedGeography === 'US' ? '10-yr BLS projection' : 'DCS Labor survey'}
+                      {selectedGeography === 'US' ? 'Historical US observation' : 'DCS Labour Force Survey'}
                     </p>
                   </div>
 

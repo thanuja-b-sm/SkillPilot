@@ -85,6 +85,29 @@ export const marketApi = {
     return apiClient.post('/api/admin/ingestion/publish', payload || {});
   },
 
+  // Unified O*NET / DCS Release Import endpoints (preview is strictly read-only)
+  previewDatasetImportText: (
+    provider: 'ONET' | 'DCS',
+    content: string,
+    sourceVersion?: string,
+    developmentFixture: boolean = false
+  ): Promise<any> => {
+    const params = new URLSearchParams({ provider, developmentFixture: String(developmentFixture) });
+    if (sourceVersion) params.append('sourceVersion', sourceVersion);
+    return apiClient.postText(`/api/admin/ingestion/imports/preview-text?${params.toString()}`, content);
+  },
+
+  stageDatasetImportText: (
+    provider: 'ONET' | 'DCS',
+    content: string,
+    sourceVersion?: string,
+    developmentFixture: boolean = false
+  ): Promise<DataIngestionRun> => {
+    const params = new URLSearchParams({ provider, developmentFixture: String(developmentFixture) });
+    if (sourceVersion) params.append('sourceVersion', sourceVersion);
+    return apiClient.postText<DataIngestionRun>(`/api/admin/ingestion/imports/stage-text?${params.toString()}`, content);
+  },
+
   // CSV Import endpoints
   uploadMarketCsvText: (csvText: string, type: string = 'CAREERS', apply: boolean = false): Promise<CsvValidationPreview> => {
     return apiClient.postText<CsvValidationPreview>(

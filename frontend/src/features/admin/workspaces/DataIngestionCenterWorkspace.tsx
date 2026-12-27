@@ -62,11 +62,15 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
   const [selectedRecordForDiff, setSelectedRecordForDiff] = useState<StagedCareerRecord | null>(null);
   const [reviewNote, setReviewNote] = useState('');
 
-  // CSV Import State
+  // Release Import State (unified O*NET / DCS workflow)
+  const [importProvider, setImportProvider] = useState<'ONET' | 'DCS'>('ONET');
+  const [importVersion, setImportVersion] = useState('');
+  const [isDevFixture, setIsDevFixture] = useState(false);
   const [csvInputText, setCsvInputText] = useState('');
   const [csvImportType, setCsvImportType] = useState<'CAREERS' | 'MARKET_OBSERVATIONS'>('CAREERS');
-  const [csvPreview, setCsvPreview] = useState<CsvValidationPreview | null>(null);
+  const [csvPreview, setCsvPreview] = useState<any | null>(null);
   const [isCsvValidating, setIsCsvValidating] = useState(false);
+  const [isStagingImport, setIsStagingImport] = useState(false);
 
   // Mappings State
   const [mappings, setMappings] = useState<CareerExternalMapping[]>([]);
@@ -241,27 +245,61 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
     }
   };
 
-  // CSV Validation / Apply
-  const handleValidateCsv = async (apply: boolean) => {
+  // Unified Release Import Preview (strictly read-only) & Stage
+  const handlePreviewReleaseImport = async () => {
     if (!csvInputText.trim()) {
-      showFeedback('Please enter or paste CSV content', 'error');
+      showFeedback('Please paste CSV or TSV release content to preview.', 'error');
       return;
     }
     try {
       setIsCsvValidating(true);
-      const res = await marketApi.uploadMarketCsvText(csvInputText, csvImportType, apply);
+      const res = await marketApi.previewDatasetImportText(
+        importProvider,
+        csvInputText,
+        importVersion.trim() || undefined,
+        isDevFixture
+      );
       setCsvPreview(res);
-      if (apply) {
-        showFeedback(`Successfully applied ${res.validRows} rows to database!`, 'success');
-        setCsvInputText('');
-      } else {
-        showFeedback(`Validation completed: ${res.validRows} valid rows, ${res.errorRows} errors.`, res.valid ? 'success' : 'info');
-      }
+      showFeedback(
+        `Preview complete (${res.dataClassification}): ${res.validRows} valid, ${res.rejectedCount ?? 0} rejected, ${res.duplicateCount ?? 0} duplicates.`,
+        res.valid ? 'success' : 'info'
+      );
     } catch (err: any) {
-      showFeedback(err?.message || 'CSV processing failed', 'error');
+      showFeedback(err?.message || 'Release preview failed', 'error');
     } finally {
       setIsCsvValidating(false);
     }
+  };
+
+  const handleStageReleaseImport = async () => {
+    if (!csvPreview || !csvPreview.valid) {
+      showFeedback('Run Preview first and fix all validation errors before staging.', 'error');
+      return;
+    }
+    try {
+      setIsStagingImport(true);
+      const run = await marketApi.stageDatasetImportText(
+        importProvider,
+        csvInputText,
+        importVersion.trim() || undefined,
+        isDevFixture
+      );
+      showFeedback(
+        `Staged ${importProvider} import run (${run.status}): ${run.newCount ?? 0} new, ${run.updatedCount ?? 0} updated, ${run.unchangedCount ?? 0} unchanged.`,
+        'success'
+      );
+      setCsvInputText('');
+      setCsvPreview(null);
+      loadRuns();
+    } catch (err: any) {
+      showFeedback(err?.message || 'Failed to stage dataset import', 'error');
+    } finally {
+      setIsStagingImport(false);
+    }
+  };
+
+  const handleValidateCsv = async (_apply: boolean) => {
+    await handlePreviewReleaseImport();
   };
 
   const handleDownloadTemplate = async () => {
@@ -330,12 +368,12 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
             <div>
               <h1 className="text-xl font-black text-white flex items-center gap-2">
                 Data Ingestion Center
-                <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800">
-                  Phase 10 Market Engine
+                <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-indigo-950 text-indigo-300 border border-indigo-800">
+                  O*NET &amp; DCS
                 </span>
               </h1>
               <p className="text-xs text-slate-400">
-                Automated O*NET/ESCO catalog discovery, BLS & DCS labor statistics ingestion, and staging review queue.
+                Active providers: O*NET (taxonomy) and Sri Lanka DCS (local labour market). Retired providers retain read-only historical provenance.
               </p>
             </div>
           </div>
@@ -383,7 +421,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
           { key: 'sources', label: 'Sources & Health', icon: Globe },
           { key: 'runs', label: 'Ingestion Runs', icon: Play },
           { key: 'staging', label: `Staged Queue (${stagedTotal})`, icon: Eye },
-          { key: 'csv', label: 'CSV / XLSX Center', icon: FileSpreadsheet },
+          { key: 'csv', label: 'Release Import (Preview -> Stage)', icon: FileSpreadsheet },
           { key: 'mappings', label: 'Mappings & Aliases', icon: Sliders },
           { key: 'publish', label: 'Publish Center', icon: UploadCloud }
         ].map(t => {
@@ -410,131 +448,122 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
       {/* TAB 1: SOURCES & HEALTH                                                   */}
       {/* ========================================================================= */}
       {activeTab === 'sources' && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {sources.map(src => {
-              const srcKey = src.source || src.sourceName || 'UNKNOWN';
-              const isHealthy = src.status === 'HEALTHY' || src.status === 'CONFIGURED' || src.status === 'AVAILABLE';
-              const isAuthFailed = src.status === 'AUTHENTICATION_FAILED';
-              const isNotConfigured = src.status === 'NOT_CONFIGURED';
+        <div className="space-y-6">
+          <div className="space-y-3">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-indigo-300">Active External Data Providers</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {sources
+                .filter(src => ['ONET', 'DCS'].includes((src.source || src.sourceName || '').toUpperCase()))
+                .map(src => {
+                  const srcKey = (src.source || src.sourceName || 'UNKNOWN').toUpperCase();
+                  const isVerified = src.status === 'CONNECTION_VERIFIED' || src.status === 'IMPORTED';
+                  const isFailed = src.status === 'AUTHENTICATION_FAILED' || src.status === 'IMPORT_FAILED';
+                  const isNotConfigured = src.status === 'NOT_CONFIGURED' || src.status === 'DATASET_NOT_IMPORTED';
 
-              const getMetricsText = (source: string) => {
-                switch (source.toUpperCase()) {
-                  case 'BLS': return 'Annual & Hourly Median Wage, 10th/90th Percentiles, Employment Count';
-                  case 'ADZUNA': return 'Live Job Vacancies, Hiring Company Demand, Regional Postings';
-                  case 'ONET': return 'Occupational Taxonomy, Standardized Skills, Work Activities, Job Zones';
-                  case 'DCS': return 'Sri Lanka LFS Monthly Wages (LKR), Employed Persons, Quarterly Growth';
-                  case 'ESCO': return 'European Occupations, Transversal Skills, Knowledge Hierarchies';
-                  case 'ILOSTAT': return 'Labor Force Participation, Youth Unemployment, Standard Indicators';
-                  default: return 'Occupational Labor Market Indicators';
-                }
-              };
-
-              return (
-                <div
-                  key={srcKey}
-                  className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex flex-col justify-between hover:border-slate-700 transition space-y-4"
-                >
-                  <div className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="font-bold text-white text-sm">{src.displayName || srcKey}</div>
-                        <span className="text-[10px] font-mono text-slate-500 uppercase">{srcKey}</span>
-                      </div>
-                      <span
-                        className={`text-[10px] font-mono px-2 py-0.5 rounded-full border whitespace-nowrap ${
-                          isHealthy
-                            ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
-                            : isAuthFailed
-                            ? 'bg-rose-950 text-rose-300 border-rose-800'
-                            : isNotConfigured
-                            ? 'bg-amber-950 text-amber-300 border-amber-800'
-                            : 'bg-slate-800 text-slate-400 border-slate-700'
-                        }`}
-                      >
-                        {src.status}
-                      </span>
-                    </div>
-
-                    <div className="text-xs text-slate-400 space-y-1.5 pt-1 border-t border-slate-800/60">
-                      <div>
-                        Version: <span className="text-slate-200 font-mono">{src.currentRelease || src.currentVersion || 'N/A'}</span>
-                      </div>
-                      <div>
-                        Supported Geography:{' '}
-                        <span className="text-indigo-400 font-mono font-medium">
-                          {src.coverageGeographies || src.supportedGeographies?.join(', ') || 'Global'}
-                        </span>
-                      </div>
-                      <div>
-                        Supported Metrics:{' '}
-                        <span className="text-slate-300 block text-[11px] mt-0.5">
-                          {getMetricsText(srcKey)}
-                        </span>
-                      </div>
-                      {src.lastAttemptAt && (
-                        <div className="text-[11px] text-slate-500">
-                          Last Attempt: <span className="text-slate-400">{new Date(src.lastAttemptAt).toLocaleString()}</span>
+                  return (
+                    <div
+                      key={srcKey}
+                      className="bg-slate-900/90 border border-indigo-800/50 rounded-xl p-4 flex flex-col justify-between space-y-4"
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="font-bold text-white text-sm">{src.displayName || srcKey}</div>
+                            <span className="text-[10px] font-mono text-indigo-400 uppercase">
+                              {srcKey === 'ONET' ? 'ONET — Occupation & Skills Taxonomy' : 'DCS — Sri Lanka Labour Market (File Import Only)'}
+                            </span>
+                          </div>
+                          <span
+                            className={`text-[10px] font-mono px-2 py-0.5 rounded-full border whitespace-nowrap ${
+                              isVerified
+                                ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
+                                : isFailed
+                                ? 'bg-rose-950 text-rose-300 border-rose-800'
+                                : isNotConfigured
+                                ? 'bg-amber-950 text-amber-300 border-amber-800'
+                                : 'bg-slate-800 text-slate-300 border-slate-700'
+                            }`}
+                          >
+                            {src.status}
+                          </span>
                         </div>
-                      )}
-                      {src.lastSuccessAt && (
-                        <div className="text-[11px] text-slate-500">
-                          Last Success: <span className="text-emerald-400">{new Date(src.lastSuccessAt).toLocaleString()}</span>
+
+                        <div className="text-xs text-slate-400 space-y-1.5 pt-1 border-t border-slate-800/60">
+                          <div>Release: <span className="text-slate-200 font-mono">{src.currentRelease || src.currentVersion || 'Not imported'}</span></div>
+                          <div>Geography: <span className="text-indigo-400 font-mono font-medium">{src.coverageGeographies || (srcKey === 'DCS' ? 'LK' : 'US / Global Taxonomy')}</span></div>
+                          {src.lastSuccessAt && (
+                            <div className="text-[11px] text-slate-500">Last Verified/Imported: <span className="text-emerald-400">{new Date(src.lastSuccessAt).toLocaleString()}</span></div>
+                          )}
+                          {src.lastError && (
+                            <div className="p-2 rounded bg-amber-950/30 border border-amber-900/50 text-amber-200 text-[11px] mt-2">
+                              {src.lastError}
+                            </div>
+                          )}
+                          {src.attributionText && (
+                            <p className="text-[10px] text-slate-500 italic pt-1 border-t border-slate-800/80">{src.attributionText}</p>
+                          )}
                         </div>
-                      )}
-                      {src.lastError && (
-                        <div className="p-2 rounded bg-rose-950/40 border border-rose-900/60 text-rose-300 text-[11px] mt-2">
-                          <span className="font-bold block text-rose-400">Notice:</span>
-                          {src.lastError}
+                      </div>
+
+                      <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+                        {src.termsUrl ? (
+                          <a href={src.termsUrl} target="_blank" rel="noreferrer" className="text-[11px] text-indigo-400 hover:underline flex items-center gap-1">
+                            License <ExternalLink className="w-2.5 h-2.5" />
+                          </a>
+                        ) : <span className="text-[11px] text-slate-500">Official Public Release</span>}
+
+                        <div className="flex items-center gap-2">
+                          {srcKey === 'ONET' && (
+                            <button
+                              onClick={() => handleTestSource(srcKey)}
+                              disabled={isTestingSource === srcKey}
+                              className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded text-xs font-semibold transition"
+                            >
+                              <Activity className={`w-3 h-3 ${isTestingSource === srcKey ? 'animate-spin text-indigo-400' : 'text-slate-400'}`} />
+                              {isTestingSource === srcKey ? 'Testing...' : 'Test Optional API'}
+                            </button>
+                          )}
+                          <button
+                            onClick={() => {
+                              setImportProvider(srcKey as 'ONET' | 'DCS');
+                              setCsvImportType(srcKey === 'ONET' ? 'CAREERS' : 'MARKET_OBSERVATIONS');
+                              setActiveTab('csv');
+                            }}
+                            className="flex items-center gap-1 px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs font-semibold transition"
+                          >
+                            <UploadCloud className="w-3 h-3" />
+                            Import Release
+                          </button>
                         </div>
-                      )}
-                      {src.attributionText && (
-                        <p className="text-[10px] text-slate-500 italic pt-1 border-t border-slate-800/80">
-                          {src.attributionText}
-                        </p>
-                      )}
+                      </div>
                     </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-                    {src.termsUrl ? (
-                      <a
-                        href={src.termsUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[11px] text-indigo-400 hover:underline flex items-center gap-1"
-                      >
-                        License <ExternalLink className="w-2.5 h-2.5" />
-                      </a>
-                    ) : (
-                      <span className="text-[11px] text-slate-600">Public Domain</span>
-                    )}
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => handleTestSource(srcKey)}
-                        disabled={isTestingSource === srcKey}
-                        className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded text-xs font-semibold transition"
-                        title="Test real live API connectivity"
-                      >
-                        <Activity className={`w-3 h-3 ${isTestingSource === srcKey ? 'animate-spin text-indigo-400' : 'text-slate-400'}`} />
-                        {isTestingSource === srcKey ? 'Testing...' : 'Test Connection'}
-                      </button>
-
-                      <button
-                        onClick={() => handleTriggerIngestion(srcKey)}
-                        disabled={isTriggering === srcKey}
-                        className="flex items-center gap-1 px-2.5 py-1.5 bg-indigo-600/80 hover:bg-indigo-600 text-white rounded text-xs font-semibold transition"
-                      >
-                        <Play className="w-3 h-3" />
-                        {isTriggering === srcKey ? 'Running...' : 'Run Ingestion'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+                  );
+                })}
+            </div>
           </div>
+
+          {sources.some(src => !['ONET', 'DCS'].includes((src.source || src.sourceName || '').toUpperCase())) && (
+            <div className="space-y-3 pt-2 border-t border-slate-800">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">Retired Providers (Historical Provenance Only)</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                {sources
+                  .filter(src => !['ONET', 'DCS'].includes((src.source || src.sourceName || '').toUpperCase()))
+                  .map(src => {
+                    const srcKey = (src.source || src.sourceName || 'UNKNOWN').toUpperCase();
+                    return (
+                      <div key={srcKey} className="bg-slate-900/50 border border-slate-800/80 rounded-xl p-3 space-y-2 opacity-80">
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono font-bold text-slate-300 text-xs">{srcKey}</span>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">RETIRED</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500">{src.displayName || srcKey}</p>
+                        <p className="text-[10px] text-slate-500 italic">No active API calls or ingestion. Existing historical observations remain attributed to {srcKey}.</p>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -642,8 +671,8 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                 className="bg-slate-950 border border-slate-700 text-xs text-white rounded-lg px-2.5 py-1.5"
               >
                 <option value="">All Sources</option>
-                <option value="ONET">O*NET 31.0</option>
-                <option value="ESCO">ESCO v1.2.1</option>
+                <option value="ONET">O*NET (Active)</option>
+                <option value="ESCO">ESCO (Historical/Retired)</option>
                 <option value="ADMIN_IMPORT">Admin CSV Import</option>
               </select>
             </div>
@@ -905,22 +934,45 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <select
-                  value={csvImportType}
-                  onChange={e => setCsvImportType(e.target.value as any)}
+                  value={importProvider}
+                  onChange={e => {
+                    const p = e.target.value as 'ONET' | 'DCS';
+                    setImportProvider(p);
+                    setCsvImportType(p === 'ONET' ? 'CAREERS' : 'MARKET_OBSERVATIONS');
+                    setCsvPreview(null);
+                  }}
                   className="bg-slate-950 border border-slate-700 text-xs text-white rounded-lg px-2.5 py-1.5"
                 >
-                  <option value="CAREERS">Career Occupations CSV</option>
-                  <option value="MARKET_OBSERVATIONS">Market Observations CSV</option>
+                  <option value="ONET">O*NET Release (TSV/CSV)</option>
+                  <option value="DCS">Sri Lanka DCS Release (LK CSV/TSV)</option>
                 </select>
+
+                <input
+                  type="text"
+                  value={importVersion}
+                  onChange={e => setImportVersion(e.target.value)}
+                  placeholder={importProvider === 'ONET' ? 'Release (e.g. 31.1)' : 'Series (e.g. LFS-2026-Q2)'}
+                  className="bg-slate-950 border border-slate-700 text-xs text-white rounded-lg px-2.5 py-1.5 w-44 font-mono"
+                />
+
+                <label className="flex items-center gap-1.5 text-[11px] text-amber-300 bg-amber-950/30 border border-amber-900/50 rounded-lg px-2.5 py-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isDevFixture}
+                    onChange={e => setIsDevFixture(e.target.checked)}
+                    className="accent-amber-500"
+                  />
+                  Dev Fixture
+                </label>
 
                 <button
                   onClick={handleDownloadTemplate}
                   className="flex items-center gap-1 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg border border-slate-700 transition"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Download Template
+                  Template
                 </button>
               </div>
             </div>
@@ -939,21 +991,21 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
 
             <div className="flex items-center justify-end gap-2">
               <button
-                onClick={() => handleValidateCsv(false)}
+                onClick={handlePreviewReleaseImport}
                 disabled={isCsvValidating}
                 className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold transition"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                {isCsvValidating ? 'Validating...' : 'Validate & Preview'}
+                {isCsvValidating ? 'Validating...' : 'Validate & Preview (Read-Only)'}
               </button>
               {csvPreview && csvPreview.valid && (
                 <button
-                  onClick={() => handleValidateCsv(true)}
-                  disabled={isCsvValidating}
+                  onClick={handleStageReleaseImport}
+                  disabled={isStagingImport}
                   className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition"
                 >
                   <UploadCloud className="w-3.5 h-3.5" />
-                  Apply & Ingest Rows
+                  {isStagingImport ? 'Staging...' : 'Stage Validated Import'}
                 </button>
               )}
             </div>
@@ -978,13 +1030,13 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                 </div>
               </div>
 
-              {csvPreview.errors.length > 0 && (
+              {csvPreview.errors && csvPreview.errors.length > 0 && (
                 <div className="bg-rose-950/40 border border-rose-800 rounded-lg p-3 space-y-1">
                   <div className="text-xs font-bold text-rose-300">Detected Schema / Row Errors:</div>
                   <ul className="text-xs text-rose-200 list-disc list-inside space-y-0.5">
-                    {csvPreview.errors.map((err, idx) => (
+                    {csvPreview.errors.map((err: any, idx: number) => (
                       <li key={idx}>
-                        Row {err.rowNumber} [{err.field}]: {err.error} (Value: "{err.value}")
+                        Row {err.rowNumber} [{err.field}]: {err.message || err.error} (Value: "{err.rawValue ?? err.value}")
                       </li>
                     ))}
                   </ul>
@@ -996,7 +1048,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-950 text-slate-400 font-mono text-[10px] uppercase">
                     <tr>
-                      {(csvPreview.columns || []).map(col => (
+                      {(Object.keys((csvPreview.previewRows || csvPreview.previewData || [{}])[0] || {})).map((col: string) => (
                         <th key={col} className="p-2 border-r border-slate-800 last:border-r-0">
                           {col}
                         </th>
@@ -1004,9 +1056,9 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800 text-slate-300">
-                    {(csvPreview.previewData || []).map((row, idx) => (
+                    {(csvPreview.previewRows || csvPreview.previewData || []).map((row: any, idx: number) => (
                       <tr key={idx} className="hover:bg-slate-800/30">
-                        {(csvPreview.columns || []).map(col => (
+                        {Object.keys(row).map((col: string) => (
                           <td key={col} className="p-2 border-r border-slate-800 last:border-r-0 font-mono">
                             {row[col] ?? '-'}
                           </td>
@@ -1030,7 +1082,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <Sliders className="w-4 h-4 text-indigo-400" />
-              Career External Mappings (O*NET / ESCO Crosswalk)
+              Career External Mappings (O*NET / DCS Crosswalk)
             </h3>
 
             <form onSubmit={handleAddMapping} className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-3">
@@ -1053,7 +1105,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                   className="bg-slate-900 border border-slate-800 text-xs text-white rounded p-2"
                 >
                   <option value="ONET">O*NET (SOC)</option>
-                  <option value="ESCO">ESCO (ISCO/URI)</option>
+                  <option value="DCS">DCS (SLSCO-08)</option>
                 </select>
 
                 <input
@@ -1190,7 +1242,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
               type="text"
               value={publishNotes}
               onChange={e => setPublishNotes(e.target.value)}
-              placeholder="e.g. Automated O*NET 31.0 Catalog Expansion & BLS Market Sync"
+              placeholder="e.g. Reviewed O*NET release 31.1 catalog import"
               className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-indigo-500"
             />
           </div>

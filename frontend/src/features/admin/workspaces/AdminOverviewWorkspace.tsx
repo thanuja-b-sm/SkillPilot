@@ -379,8 +379,16 @@ export const AdminOverviewWorkspace: React.FC<AdminOverviewWorkspaceProps> = ({ 
                 <span className="font-mono font-bold text-slate-200 text-xs">
                   {lastBackup ? `${Math.round(lastBackup.sizeBytes / (1024 * 1024))} MB` : 'UNAVAILABLE'}
                 </span>
-                <div className="text-[10px] text-emerald-400 truncate mt-1">
-                  {lastBackup ? 'Verified SHA-256' : 'No backup on record'}
+                <div className={`text-[10px] truncate mt-1 ${
+                  !lastBackup
+                    ? 'text-slate-400'
+                    : lastBackup.status === 'RESTORE_VERIFIED'
+                    ? 'text-emerald-400'
+                    : lastBackup.status === 'FAILED'
+                    ? 'text-rose-400'
+                    : 'text-amber-300'
+                }`}>
+                  {lastBackup ? (lastBackup.status === 'RESTORE_VERIFIED' ? 'Restore verified' : lastBackup.status === 'FAILED' ? 'Backup failed' : 'Export complete; restore not verified') : 'No backup on record'}
                 </div>
               </div>
             </div>

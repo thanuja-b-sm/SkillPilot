@@ -34,11 +34,13 @@ export const SystemOperationsWorkspace: React.FC<SystemOperationsWorkspaceProps>
     recentErrors, 
     recentAuditLogs, 
     backups, 
+    databaseSafety,
     isLoadingOverview, 
     refreshOverview, 
     toggleMaintenance, 
     triggerRestart, 
     createBackup,
+    verifyBackupRestore,
     downloadBackup,
     resolveError 
   } = adminCenter;
@@ -75,6 +77,11 @@ export const SystemOperationsWorkspace: React.FC<SystemOperationsWorkspaceProps>
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to download backup', 'error');
     }
+  };
+
+  const handleVerifyBackup = async (backupId: string, filename: string) => {
+    if (!window.confirm(`Restore ${filename} into a new isolated temporary database, verify its schema and row counts, then remove only that temporary database? The active database will not be changed.`)) return;
+    try { await verifyBackupRestore(backupId); } catch { /* the admin hook reports the failure */ }
   };
 
   const formatUptime = (seconds: number) => {
@@ -246,6 +253,66 @@ export const SystemOperationsWorkspace: React.FC<SystemOperationsWorkspaceProps>
               </div>
               <div className="text-[11px] text-slate-500 mt-1">Live worker threads</div>
             </div>
+          </div>
+
+          {/* Database Safety & Migration Compatibility */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-800">
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  Database Safety &amp; Migration Compatibility
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Read-only startup preflight inspection. Destructive migrations are blocked before execution.
+                </p>
+              </div>
+              <span className={`px-2.5 py-1 rounded text-[11px] font-mono font-semibold border ${
+                !databaseSafety
+                  ? 'bg-slate-800 text-slate-400 border-slate-700'
+                  : databaseSafety.upgradeBlocked
+                  ? 'bg-rose-950 text-rose-300 border-rose-800'
+                  : 'bg-emerald-950 text-emerald-300 border-emerald-800'
+              }`}>
+                {databaseSafety ? databaseSafety.compatibilityStatus : 'UNAVAILABLE'}
+              </span>
+            </div>
+
+            {databaseSafety ? (
+              <div className="space-y-3 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="p-3 bg-slate-950/60 rounded-lg border border-slate-800">
+                    <div className="text-slate-400 text-[11px]">Database</div>
+                    <div className="text-white font-mono font-bold mt-0.5">{databaseSafety.databaseProduct} {databaseSafety.databaseVersion}</div>
+                  </div>
+                  <div className="p-3 bg-slate-950/60 rounded-lg border border-slate-800">
+                    <div className="text-slate-400 text-[11px]">Active Schema</div>
+                    <div className="text-white font-mono font-bold mt-0.5">{databaseSafety.schemaName}</div>
+                  </div>
+                  <div className="p-3 bg-slate-950/60 rounded-lg border border-slate-800">
+                    <div className="text-slate-400 text-[11px]">Flyway Version</div>
+                    <div className="text-indigo-300 font-mono font-bold mt-0.5">V{databaseSafety.currentVersion} / V{databaseSafety.targetVersion}</div>
+                  </div>
+                  <div className="p-3 bg-slate-950/60 rounded-lg border border-slate-800">
+                    <div className="text-slate-400 text-[11px]">Upgrade Blocked</div>
+                    <div className={`font-mono font-bold mt-0.5 ${databaseSafety.upgradeBlocked ? 'text-rose-400' : 'text-emerald-400'}`}>
+                      {databaseSafety.upgradeBlocked ? 'YES' : 'NO'}
+                    </div>
+                  </div>
+                </div>
+                {databaseSafety.blockReasons && databaseSafety.blockReasons.length > 0 && (
+                  <div className="p-3 bg-rose-950/40 border border-rose-800 rounded-lg text-rose-200 space-y-1">
+                    <div className="font-bold text-rose-300">Block Reasons:</div>
+                    <ul className="list-disc list-inside space-y-0.5">
+                      {databaseSafety.blockReasons.map((r, i) => <li key={i}>{r}</li>)}
+                    </ul>
+                  </div>
+                )}
+                <p className="text-[11px] text-slate-400">{databaseSafety.guidance}</p>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">Database safety status could not be retrieved.</p>
+            )}
           </div>
 
           {/* Database Table Counts Grid */}
@@ -517,7 +584,7 @@ export const SystemOperationsWorkspace: React.FC<SystemOperationsWorkspaceProps>
                 Database Backup Center
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Full SQL dumps generated table-by-table via JDBC metadata with SHA-256 integrity checksums.
+                Native MySQL archives include schema and data. File completion and isolated restore verification have separate statuses.
               </p>
             </div>
 
@@ -540,6 +607,7 @@ export const SystemOperationsWorkspace: React.FC<SystemOperationsWorkspaceProps>
                     <th className="py-3 px-3">Size</th>
                     <th className="py-3 px-3">SHA-256 Checksum</th>
                     <th className="py-3 px-3">Created</th>
+                    <th className="py-3 px-3">Restore status</th>
                     <th className="py-3 px-4 text-right">Action</th>
                   </tr>
                 </thead>
@@ -569,14 +637,27 @@ export const SystemOperationsWorkspace: React.FC<SystemOperationsWorkspaceProps>
                       <td className="py-3 px-3 text-slate-400">
                         {new Date(b.createdAt).toLocaleString()}
                       </td>
+                      <td className="py-3 px-3 text-slate-300">
+                        <span className={b.status === 'RESTORE_VERIFIED' ? 'text-emerald-400' : b.status === 'FAILED' ? 'text-rose-400' : 'text-amber-300'}>{b.status}</span>
+                        {b.restoreVerifiedAt && <div className="text-[10px] text-slate-500">{new Date(b.restoreVerifiedAt).toLocaleString()}</div>}
+                        {b.verificationError && <div className="text-[10px] text-rose-300 mt-0.5 max-w-[220px] truncate" title={b.verificationError}>{b.verificationError}</div>}
+                      </td>
                       <td className="py-3 px-4 text-right">
+                        {b.formatVersion === 'skillpilot-mysql-zip-v1' && b.status !== 'RESTORE_VERIFIED' && b.status !== 'FAILED' && <button
+                          type="button"
+                          onClick={() => handleVerifyBackup(b.id, b.filename)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 mr-2 text-xs font-medium text-emerald-400 bg-emerald-950/50 hover:bg-emerald-900/60 border border-emerald-800/60 rounded transition font-sans cursor-pointer"
+                        >
+                          <ShieldCheck className="w-3 h-3" />
+                          Verify restore
+                        </button>}
                         <button
                           type="button"
                           onClick={() => handleDownloadBackup(b.id, b.filename)}
                           className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-indigo-400 bg-indigo-950/60 hover:bg-indigo-900/60 border border-indigo-800/60 rounded transition font-sans cursor-pointer"
                         >
                           <Download className="w-3 h-3" />
-                          Download SQL
+                          Download archive
                         </button>
                       </td>
                     </tr>
@@ -584,7 +665,7 @@ export const SystemOperationsWorkspace: React.FC<SystemOperationsWorkspaceProps>
 
                   {backups.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-slate-500 font-sans text-xs">
+                      <td colSpan={6} className="py-8 text-center text-slate-500 font-sans text-xs">
                         No database backups recorded. Click &ldquo;Generate Full Database Backup&rdquo; to create one.
                       </td>
                     </tr>
@@ -601,7 +682,7 @@ export const SystemOperationsWorkspace: React.FC<SystemOperationsWorkspaceProps>
               Truthful Disaster Recovery & Restore Safeguard
             </div>
             <p className="text-slate-400 leading-relaxed text-[11px]">
-              SkillPilot V3 provides full SQL backups with SHA-256 cryptographic verification. To eliminate accidental production data loss, database restoration requires verified administrative CLI invocation with database supervisor authentication, preventing accidental live overwrites from web UI sessions.
+              File checksum verifies archive bytes. “RESTORE_VERIFIED” appears only after native MySQL restores into a generated isolated schema and validates table counts and schema version. This action never replaces the active database. Failed temporary schemas remain available for operator inspection.
             </p>
           </div>
         </div>

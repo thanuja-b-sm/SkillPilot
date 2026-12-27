@@ -129,12 +129,30 @@ export interface AdminAuditLog {
 export interface DatabaseBackupRecord {
   id: string;
   filename: string;
-  filepath: string;
   sizeBytes: number;
   checksumSha256: string;
   status: string;
-  createdBy: string;
+  formatVersion?: string;
+  applicationVersion?: string;
+  schemaVersion?: string;
   createdAt: string;
+  restoreVerifiedAt?: string | null;
+  verificationError?: string | null;
+}
+
+export interface DatabaseSafetyReport {
+  databaseProduct: string;
+  databaseVersion: string;
+  schemaName: string;
+  hasFlywayHistory: boolean;
+  currentVersion: string;
+  targetVersion: string;
+  pendingVersions: string[];
+  pendingDestructiveMigrations: string[];
+  compatibilityStatus: string;
+  upgradeBlocked: boolean;
+  blockReasons: string[];
+  guidance: string;
 }
 
 export interface SystemMaintenanceState {

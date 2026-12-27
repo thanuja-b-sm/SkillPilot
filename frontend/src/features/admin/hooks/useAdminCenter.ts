@@ -11,6 +11,7 @@ import {
   SystemErrorEvent,
   AdminAuditLog,
   DatabaseBackupRecord,
+  DatabaseSafetyReport,
   SystemMaintenanceState,
   AdminUserSummary,
   AdminUserDetail,
@@ -34,6 +35,7 @@ export function useAdminCenter() {
   const [recentErrors, setRecentErrors] = useState<SystemErrorEvent[]>([]);
   const [recentAuditLogs, setRecentAuditLogs] = useState<AdminAuditLog[]>([]);
   const [backups, setBackups] = useState<DatabaseBackupRecord[]>([]);
+  const [databaseSafety, setDatabaseSafety] = useState<DatabaseSafetyReport | null>(null);
   const [isLoadingOverview, setIsLoadingOverview] = useState(false);
 
   // --- MASTER DATA STATE ---
@@ -69,13 +71,14 @@ export function useAdminCenter() {
     if (!isAdmin) return;
     setIsLoadingOverview(true);
     try {
-      const [h, m, maint, errs, logs, bkups] = await Promise.all([
+      const [h, m, maint, errs, logs, bkups, dbSafety] = await Promise.all([
         adminApi.getSystemHealthStatus().catch(() => null),
         adminApi.getMetricsSummary().catch(() => null),
         adminApi.getMaintenanceState().catch(() => null),
         adminApi.getSystemErrors(0, 10).catch(() => null),
         adminApi.getAuditLogs(0, 10).catch(() => null),
-        adminApi.getBackups().catch(() => [])
+        adminApi.getBackups().catch(() => []),
+        adminApi.getDatabaseSafetyStatus().catch(() => null)
       ]);
       if (h) setSystemHealth(h);
       if (m) setMetricsSummary(m);
@@ -83,6 +86,7 @@ export function useAdminCenter() {
       if (errs && errs.content) setRecentErrors(errs.content);
       if (logs && logs.content) setRecentAuditLogs(logs.content);
       if (bkups) setBackups(Array.isArray(bkups) ? bkups : []);
+      if (dbSafety) setDatabaseSafety(dbSafety);
     } catch (err) {
       console.warn('Failed to load admin overview:', err);
     } finally {
@@ -120,10 +124,22 @@ export function useAdminCenter() {
     try {
       const newBackup = await adminApi.createBackup();
       setBackups(prev => [newBackup, ...prev]);
-      showToast(`Database backup created: ${newBackup.filename}`, 'success');
+      showToast(`Database export completed: ${newBackup.filename}. Restore verification is still required.`, 'success');
       return newBackup;
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Backup generation failed', 'error');
+      throw err;
+    }
+  }, [showToast]);
+
+  const verifyBackupRestore = useCallback(async (backupId: string) => {
+    try {
+      const verified = await adminApi.verifyBackupRestore(backupId);
+      setBackups(prev => prev.map(backup => backup.id === backupId ? verified : backup));
+      showToast('Backup restored and verified in an isolated MySQL database.', 'success');
+      return verified;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Isolated restore verification failed', 'error');
       throw err;
     }
   }, [showToast]);
@@ -391,11 +407,13 @@ export function useAdminCenter() {
     recentErrors,
     recentAuditLogs,
     backups,
+    databaseSafety,
     isLoadingOverview,
     refreshOverview,
     toggleMaintenance,
     triggerRestart,
     createBackup,
+    verifyBackupRestore,
     downloadBackup: adminApi.downloadBackup,
     resolveError,
     // Master Data

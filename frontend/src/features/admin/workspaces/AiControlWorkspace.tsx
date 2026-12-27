@@ -517,7 +517,7 @@ export const AiControlWorkspace: React.FC<AiControlWorkspaceProps> = () => {
               <tr>
                 <td className="py-3 px-3 font-semibold text-white">Market Intelligence Trends</td>
                 <td className="py-3 px-3 font-mono text-indigo-300">market-explanation-v1</td>
-                <td className="py-3 px-3 text-slate-400">BLS/Adzuna/ESCO Verified Telemetry</td>
+                <td className="py-3 px-3 text-slate-400">O*NET / DCS &amp; Historical Market Observations</td>
                 <td className="py-3 px-3 text-slate-400">No fabricated salary ranges or external links</td>
                 <td className="py-3 px-3 text-right">
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800">ACTIVE</span>
