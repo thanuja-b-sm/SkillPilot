@@ -1,5 +1,7 @@
 # SkillPilot — Database Recovery & Migration Guide
 
+> Historical guide written for Flyway V1–V31. Current schema target is V33 and the migration chain has additional fail-closed checks. Use [Database Safety and Recovery](architecture/DATABASE_SAFETY_AND_RECOVERY.md), [Safe Database Upgrade](setup/SAFE_DATABASE_UPGRADE_GUIDE.md), and [Backup and Restore](setup/BACKUP_AND_RESTORE_GUIDE.md) for current procedures.
+
 This document describes the database schema state after integrating the October 2026 SkillPilot v3 recovery features, evaluates the six October 7 SQL backup dumps from the recovery source, and provides the recommended recovery procedure.
 
 ---

@@ -1,5 +1,7 @@
 # SkillPilot v3 validation notes
 
+> Historical static-validation record from an earlier cleaned copy. Its statement that dependency-backed builds were unavailable is not current evidence. Current test results are in [Phase 0 Discovery Report](audit/PHASE_0_DISCOVERY_REPORT.md).
+
 Static validation completed in the cleaned working copy:
 
 - All frontend `.ts` / `.tsx` files transpile successfully with TypeScript syntax diagnostics enabled.

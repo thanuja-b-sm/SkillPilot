@@ -1,5 +1,7 @@
 # SkillPilot v3 — Working Baseline
 
+> Historical baseline dated 2026-10-05. It predates matching V5, Flyway V32/V33, the Major Update 2 admin/data work and current Phase 0 findings. Preserve it as a record; use [current docs index](README.md) and the current source-backed audit for present behavior.
+
 Date: 2026-10-05
 Status: cleaned development baseline; core architecture stabilized, further product hardening still required.
 
