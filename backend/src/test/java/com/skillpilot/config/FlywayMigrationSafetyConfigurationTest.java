@@ -1,0 +1,166 @@
+package com.skillpilot.config;
+
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.FlywayException;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+
+import java.sql.Connection;
+import java.sql.Statement;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class FlywayMigrationSafetyConfigurationTest {
+
+    @Test
+    void permitsFreshEmptyDatabaseBeforeFlywayCreatesItsHistory() {
+        DriverManagerDataSource dataSource = source("fresh");
+        Flyway flyway = flyway(dataSource, null);
+
+        var report = FlywayMigrationSafetyConfiguration.inspectReadOnly(dataSource, flyway);
+        assertFalse(report.isUpgradeBlocked());
+        assertEquals("FRESH_INSTALL_ALLOWED", report.getCompatibilityStatus());
+        assertDoesNotThrow(() -> FlywayMigrationSafetyConfiguration.inspectDatabaseBeforeMigration(dataSource, flyway));
+    }
+
+    @Test
+    void blocksV10WhenLegacyTablesContainDataAndFormatsVersionCleanly() throws Exception {
+        DriverManagerDataSource dataSource = source("v10");
+        flyway(dataSource, "9").migrate();
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE legacy_dummy (id VARCHAR(10))");
+            statement.execute("CREATE TABLE audit_logs (id VARCHAR(10) PRIMARY KEY)");
+            statement.executeUpdate("INSERT INTO audit_logs (id) VALUES ('a1')");
+        }
+        Flyway pending = flyway(dataSource, null);
+
+        FlywayException error = assertThrows(FlywayException.class,
+                () -> FlywayMigrationSafetyConfiguration.inspectDatabaseBeforeMigration(dataSource, pending));
+        assertTrue(error.getMessage().contains("V10 is pending"));
+        assertFalse(error.getMessage().contains("VV10"));
+    }
+
+    @Test
+    void blocksV12WhenUsersOrLegacyCareerColumnsContainData() throws Exception {
+        DriverManagerDataSource dataSource = source("v12_users");
+        flyway(dataSource, "11").migrate();
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO users (id, name, email, password_hash) VALUES ('u1', 'Student', 's@example.test', 'hash')");
+        }
+        Flyway pending = flyway(dataSource, null);
+
+        FlywayException error = assertThrows(FlywayException.class,
+                () -> FlywayMigrationSafetyConfiguration.inspectDatabaseBeforeMigration(dataSource, pending));
+        assertTrue(error.getMessage().contains("V12 is pending"));
+    }
+
+    @Test
+    void blocksV13WhenDroppedProfileColumnContainsData() throws Exception {
+        DriverManagerDataSource dataSource = source("v13_dob");
+        flyway(dataSource, "12").migrate();
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO users (id, name, email, password_hash, bio) VALUES ('u1', 'Student', 's2@example.test', 'hash', 'Real student bio')");
+        }
+        Flyway pending = flyway(dataSource, null);
+
+        FlywayException error = assertThrows(FlywayException.class,
+                () -> FlywayMigrationSafetyConfiguration.inspectDatabaseBeforeMigration(dataSource, pending));
+        assertTrue(error.getMessage().contains("V13 is pending"));
+        assertTrue(error.getMessage().contains("users.bio"));
+    }
+
+    @Test
+    void blocksV15WhenSkillCategoryFreeTextColumnContainsData() throws Exception {
+        DriverManagerDataSource dataSource = source("v15_cat");
+        flyway(dataSource, "14").migrate();
+        Flyway pending = flyway(dataSource, null);
+
+        FlywayException error = assertThrows(FlywayException.class,
+                () -> FlywayMigrationSafetyConfiguration.inspectDatabaseBeforeMigration(dataSource, pending));
+        assertTrue(error.getMessage().contains("V15 is pending"));
+        assertTrue(error.getMessage().contains("skills.category"));
+    }
+
+    @Test
+    void blocksV16WhenPendingResetWouldDeleteUserSkillEvidence() throws Exception {
+        DriverManagerDataSource dataSource = source("populated_v15");
+        flyway(dataSource, "15").migrate();
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO users (id, name, email, password_hash) VALUES ('qa-user', 'QA Student', 'qa.student@example.test', 'not-a-real-password-hash')");
+            statement.executeUpdate("INSERT INTO user_skills (id, user_id, skill_id, level) VALUES ('qa-skill', 'qa-user', 'python', 2)");
+        }
+        Flyway pending = flyway(dataSource, null);
+
+        FlywayException error = assertThrows(FlywayException.class,
+                () -> FlywayMigrationSafetyConfiguration.inspectDatabaseBeforeMigration(dataSource, pending));
+        assertTrue(error.getMessage().contains("V16 is pending"));
+        assertTrue(error.getMessage().contains("would be deleted"));
+    }
+
+    @Test
+    void blocksV17WhenRoadmapRecordsExist() throws Exception {
+        DriverManagerDataSource dataSource = source("populated_v16");
+        flyway(dataSource, "16").migrate();
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO users (id, name, email, password_hash) VALUES ('u1', 'Student', 's3@example.test', 'hash')");
+            statement.executeUpdate("INSERT INTO user_roadmaps (id, user_id, career_id, overall_timeline) VALUES ('r1', 'u1', 'software-engineer', '6 months')");
+        }
+        Flyway pending = flyway(dataSource, null);
+
+        FlywayException error = assertThrows(FlywayException.class,
+                () -> FlywayMigrationSafetyConfiguration.inspectDatabaseBeforeMigration(dataSource, pending));
+        assertTrue(error.getMessage().contains("V17 is pending"));
+    }
+
+    @Test
+    void blocksFailedFlywayHistoryRow() throws Exception {
+        DriverManagerDataSource dataSource = source("failed_history");
+        flyway(dataSource, "33").migrate();
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO flyway_schema_history (installed_rank, version, description, type, script, checksum, installed_by, execution_time, success) VALUES (999, '99', 'simulated failure', 'SQL', 'V99__fail.sql', 0, 'sa', 1, FALSE)");
+        }
+        Flyway pending = flyway(dataSource, null);
+
+        var report = FlywayMigrationSafetyConfiguration.inspectReadOnly(dataSource, pending);
+        assertTrue(report.isUpgradeBlocked());
+        assertEquals("BLOCKED_FAILED_HISTORY", report.getCompatibilityStatus());
+        assertThrows(FlywayException.class,
+                () -> FlywayMigrationSafetyConfiguration.inspectDatabaseBeforeMigration(dataSource, pending));
+    }
+
+    @Test
+    void blocksExistingSchemaWithoutFlywayHistory() throws Exception {
+        DriverManagerDataSource dataSource = source("unmanaged");
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE users (id VARCHAR(36) PRIMARY KEY)");
+        }
+
+        FlywayException error = assertThrows(FlywayException.class,
+                () -> FlywayMigrationSafetyConfiguration.inspectDatabaseBeforeMigration(dataSource, flyway(dataSource, null)));
+        assertTrue(error.getMessage().contains("Flyway history is missing from a non-empty database"));
+    }
+
+    @Test
+    void reportsUpToDateAndSupportedOnV33Schema() {
+        DriverManagerDataSource dataSource = source("uptodate_v33");
+        flyway(dataSource, "33").migrate();
+        Flyway flyway = flyway(dataSource, null);
+
+        var report = FlywayMigrationSafetyConfiguration.inspectReadOnly(dataSource, flyway);
+        assertFalse(report.isUpgradeBlocked());
+        assertEquals("UP_TO_DATE", report.getCompatibilityStatus());
+        assertEquals("33", report.getCurrentVersion());
+        assertTrue(report.getPendingVersions().isEmpty());
+    }
+
+    private static DriverManagerDataSource source(String suffix) {
+        return new DriverManagerDataSource("jdbc:h2:mem:migration_safety_" + suffix
+                + ";DB_CLOSE_DELAY=-1;MODE=MySQL;CASE_INSENSITIVE_IDENTIFIERS=TRUE", "sa", "");
+    }
+
+    private static Flyway flyway(DriverManagerDataSource source, String target) {
+        var configuration = Flyway.configure().dataSource(source).locations("classpath:db/migration");
+        if (target != null) configuration.target(target);
+        return configuration.load();
+    }
+}
