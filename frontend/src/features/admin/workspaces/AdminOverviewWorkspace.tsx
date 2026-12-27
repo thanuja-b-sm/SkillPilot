@@ -230,10 +230,10 @@ export const AdminOverviewWorkspace: React.FC<AdminOverviewWorkspaceProps> = ({ 
               <div className="bg-slate-950/60 p-3 rounded-lg border border-slate-800 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-500 block">Authoritative Dataset Version</span>
-                  <span className="font-mono font-bold text-white">{systemHealth?.activeDatasetVersion || 'golden-2026.10'}</span>
+                  <span className="font-mono font-bold text-white">{systemHealth?.activeDatasetVersion || 'Unavailable'}</span>
                 </div>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-950 text-emerald-300 border border-emerald-800">
-                  ACTIVE
+                  {systemHealth?.activeDatasetVersion ? 'ACTIVE' : 'UNAVAILABLE'}
                 </span>
               </div>
             </div>

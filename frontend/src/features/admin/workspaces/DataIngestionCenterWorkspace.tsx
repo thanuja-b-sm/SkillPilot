@@ -237,7 +237,12 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
         `Published ${res.publishedCount} records as version ${res.versionNumber} (Integrity: ${res.integrityStatus} ${res.integrityScore}/100)`,
         'success'
       );
-      loadStagedRecords();
+      await Promise.all([
+        loadStagedRecords(),
+        loadSources(),
+        adminCenter?.refreshCareers?.(),
+        adminCenter?.refreshOverview?.(),
+      ]);
     } catch (err: any) {
       showFeedback(err?.message || 'Publish failed', 'error');
     } finally {
@@ -946,7 +951,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                   type="text"
                   value={importVersion}
                   onChange={e => setImportVersion(e.target.value)}
-                  placeholder={importProvider === 'ONET' ? 'Release (e.g. 31.1)' : 'Series (e.g. LFS-2026-Q2)'}
+                  placeholder={importProvider === 'ONET' ? 'Release (e.g. 31.1)' : 'Release (e.g. OEWS-2025-MAY or EP-2025-2035)'}
                   className="bg-slate-950 border border-slate-700 text-xs text-white rounded-lg px-2.5 py-1.5 w-44 font-mono"
                 />
 
@@ -1123,7 +1128,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                   <div>
                     <span className="font-bold text-white">{m.careerTitle || m.careerId}</span>
                     <span className="text-slate-400 block font-mono text-[11px]">
-                      {m.source}: {m.externalId} ({m.mappingConfidence || 'HIGH'} conf)
+                      {m.source}: {m.externalId} ({m.mappingConfidence ? `${m.mappingConfidence} conf` : 'Confidence unavailable'})
                     </span>
                   </div>
                   <button
