@@ -237,7 +237,11 @@ export const MarketSnapshot: React.FC<MarketSnapshotProps> = ({ careerId, career
                       {salaryDisplay}
                     </div>
                     <p className="text-[10px] text-slate-400">
-                      {marketProfile.currency ? `Official survey (${marketProfile.currency})` : 'Salary unobserved'}
+                      {marketProfile.salaryRangeLow != null && marketProfile.salaryRangeHigh != null
+                        ? `P25–P75: ${marketProfile.currency === 'USD' ? '$' : `${marketProfile.currency || ''} `}${marketProfile.salaryRangeLow.toLocaleString()}–${marketProfile.currency === 'USD' ? '$' : ''}${marketProfile.salaryRangeHigh.toLocaleString()}`
+                        : marketProfile.currency
+                        ? `Observed (${marketProfile.currency})`
+                        : 'Salary unobserved'}
                     </p>
                   </div>
 
@@ -253,13 +257,15 @@ export const MarketSnapshot: React.FC<MarketSnapshotProps> = ({ careerId, career
                     </div>
                     <div className="text-sm font-black text-white font-mono">
                       {projGrowth != null
-                        ? `+${projGrowth}%`
+                        ? `${projGrowth > 0 ? '+' : ''}${projGrowth}%`
                         : obsGrowth != null
-                        ? `+${obsGrowth}% (obs)`
-                        : 'N/A'}
+                        ? `${obsGrowth > 0 ? '+' : ''}${obsGrowth}% (obs)`
+                        : 'Unavailable'}
                     </div>
                     <p className="text-[10px] text-slate-400">
-                      {selectedGeography === 'US' ? 'Historical US observation' : 'DCS Labour Force Survey'}
+                      {projGrowth != null || obsGrowth != null
+                        ? `${selectedGeography} · ${sourcesList}`
+                        : 'No projection data imported'}
                     </p>
                   </div>
 
@@ -278,9 +284,11 @@ export const MarketSnapshot: React.FC<MarketSnapshotProps> = ({ careerId, career
                     <div className="text-sm font-black text-white font-mono">
                       {openings != null
                         ? openings.toLocaleString()
-                        : 'N/A'}
+                        : 'Unavailable'}
                     </div>
-                    <p className="text-[10px] text-slate-400">Projected new positions/yr</p>
+                    <p className="text-[10px] text-slate-400">
+                      {openings != null ? 'Avg annual openings (incl. replacements)' : 'No openings data imported'}
+                    </p>
                   </div>
                 </div>
 

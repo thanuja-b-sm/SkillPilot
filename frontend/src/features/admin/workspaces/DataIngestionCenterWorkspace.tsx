@@ -62,8 +62,8 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
   const [selectedRecordForDiff, setSelectedRecordForDiff] = useState<StagedCareerRecord | null>(null);
   const [reviewNote, setReviewNote] = useState('');
 
-  // Release Import State (unified O*NET / DCS workflow)
-  const [importProvider, setImportProvider] = useState<'ONET' | 'DCS'>('ONET');
+  // Release Import State (unified O*NET / BLS workflow; DCS deferred)
+  const [importProvider, setImportProvider] = useState<'ONET' | 'BLS'>('ONET');
   const [importVersion, setImportVersion] = useState('');
   const [isDevFixture, setIsDevFixture] = useState(false);
   const [csvInputText, setCsvInputText] = useState('');
@@ -369,11 +369,11 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
               <h1 className="text-xl font-black text-white flex items-center gap-2">
                 Data Ingestion Center
                 <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-indigo-950 text-indigo-300 border border-indigo-800">
-                  O*NET &amp; DCS
+                  O*NET &amp; BLS
                 </span>
               </h1>
               <p className="text-xs text-slate-400">
-                Active providers: O*NET (taxonomy) and Sri Lanka DCS (local labour market). Retired providers retain read-only historical provenance.
+                Active providers: O*NET 31.1 (taxonomy) and BLS (U.S. May 2025 OEWS &amp; 2025–2035 Projections). Sri Lanka DCS is deferred; retired providers retain read-only historical provenance.
               </p>
             </div>
           </div>
@@ -453,7 +453,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
             <h2 className="text-xs font-bold uppercase tracking-wider text-indigo-300">Active External Data Providers</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {sources
-                .filter(src => ['ONET', 'DCS'].includes((src.source || src.sourceName || '').toUpperCase()))
+                .filter(src => ['ONET', 'BLS'].includes((src.source || src.sourceName || '').toUpperCase()))
                 .map(src => {
                   const srcKey = (src.source || src.sourceName || 'UNKNOWN').toUpperCase();
                   const isVerified = src.status === 'CONNECTION_VERIFIED' || src.status === 'IMPORTED';
@@ -470,7 +470,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                           <div>
                             <div className="font-bold text-white text-sm">{src.displayName || srcKey}</div>
                             <span className="text-[10px] font-mono text-indigo-400 uppercase">
-                              {srcKey === 'ONET' ? 'ONET — Occupation & Skills Taxonomy' : 'DCS — Sri Lanka Labour Market (File Import Only)'}
+                              {srcKey === 'ONET' ? 'ONET — Occupation & Skills Taxonomy' : 'BLS — U.S. Reference Market Data (File Import Only)'}
                             </span>
                           </div>
                           <span
@@ -495,7 +495,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                               : src.freshnessStatus === 'STALE' ? 'text-amber-300'
                               : 'text-slate-300'
                           }`}>{src.freshnessStatus || 'UNKNOWN'}</span></div>
-                          <div>Geography: <span className="text-indigo-400 font-mono font-medium">{src.coverageGeographies || (srcKey === 'DCS' ? 'LK' : 'US / Global Taxonomy')}</span></div>
+                          <div>Geography: <span className="text-indigo-400 font-mono font-medium">{src.coverageGeographies || (srcKey === 'BLS' ? 'US' : 'US / Global Taxonomy')}</span></div>
                           <div className="grid grid-cols-3 gap-2 pt-1">
                             <div className="bg-slate-950/60 border border-slate-800 rounded p-1.5 text-center">
                               <div className="text-[10px] text-slate-500">Published</div>
@@ -550,7 +550,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                           )}
                           <button
                             onClick={() => {
-                              setImportProvider(srcKey as 'ONET' | 'DCS');
+                              setImportProvider(srcKey as 'ONET' | 'BLS');
                               setCsvImportType(srcKey === 'ONET' ? 'CAREERS' : 'MARKET_OBSERVATIONS');
                               setActiveTab('csv');
                             }}
@@ -567,12 +567,12 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
             </div>
           </div>
 
-          {sources.some(src => !['ONET', 'DCS'].includes((src.source || src.sourceName || '').toUpperCase())) && (
+          {sources.some(src => !['ONET', 'BLS'].includes((src.source || src.sourceName || '').toUpperCase())) && (
             <div className="space-y-3 pt-2 border-t border-slate-800">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">Retired Providers (Historical Provenance Only)</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
                 {sources
-                  .filter(src => !['ONET', 'DCS'].includes((src.source || src.sourceName || '').toUpperCase()))
+                  .filter(src => !['ONET', 'BLS'].includes((src.source || src.sourceName || '').toUpperCase()))
                   .map(src => {
                     const srcKey = (src.source || src.sourceName || 'UNKNOWN').toUpperCase();
                     return (
@@ -963,7 +963,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                 <select
                   value={importProvider}
                   onChange={e => {
-                    const p = e.target.value as 'ONET' | 'DCS';
+                    const p = e.target.value as 'ONET' | 'BLS';
                     setImportProvider(p);
                     setCsvImportType(p === 'ONET' ? 'CAREERS' : 'MARKET_OBSERVATIONS');
                     setCsvPreview(null);
@@ -971,7 +971,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                   className="bg-slate-950 border border-slate-700 text-xs text-white rounded-lg px-2.5 py-1.5"
                 >
                   <option value="ONET">O*NET Release (TSV/CSV)</option>
-                  <option value="DCS">Sri Lanka DCS Release (LK CSV/TSV)</option>
+                  <option value="BLS">BLS May 2025 OEWS / 2025–2035 Projections (US CSV/TSV)</option>
                 </select>
 
                 <input
@@ -1107,7 +1107,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <Sliders className="w-4 h-4 text-indigo-400" />
-              Career External Mappings (O*NET / DCS Crosswalk)
+              Career External Mappings (O*NET / BLS Crosswalk)
             </h3>
 
             <form onSubmit={handleAddMapping} className="bg-slate-950 p-3 rounded-xl border border-slate-800 space-y-3">
@@ -1130,7 +1130,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                   className="bg-slate-900 border border-slate-800 text-xs text-white rounded p-2"
                 >
                   <option value="ONET">O*NET (SOC)</option>
-                  <option value="DCS">DCS (SLSCO-08)</option>
+                  <option value="BLS">BLS (SOC)</option>
                 </select>
 
                 <input

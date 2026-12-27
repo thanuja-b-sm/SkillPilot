@@ -147,7 +147,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         {
           key: 'ingestion',
           label: 'Data Ingestion & Releases',
-          description: 'Manage O*NET and Sri Lanka DCS source health, previews, staging, and publishing.',
+          description: 'Manage O*NET 31.1 and BLS (U.S. reference) source health, previews, staging, and publishing. Sri Lanka DCS is deferred.',
           icon: Database,
         },
         {

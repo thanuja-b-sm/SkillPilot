@@ -69,24 +69,36 @@ test.describe('Backend Authorization & Retired-Provider Enforcement', () => {
     const triggerBls = await request.post(`${API_BASE}/api/admin/ingestion/trigger?source=BLS`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
-    expect(triggerBls.status()).toBe(410);
+    // BLS is active in Phase 2 for reviewed release-file imports; the generic automated pull trigger remains unimplemented (501).
+    expect(triggerBls.status()).toBe(501);
 
     const testEsco = await request.post(`${API_BASE}/api/admin/ingestion/sources/ESCO/test`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
     expect(testEsco.status()).toBe(410);
 
-    // 6. DCS rejects foreign geography US
-    const dcsBad = await request.post(
+    // 6. Deferred DCS import is rejected explicitly
+    const dcsDeferred = await request.post(
       `${API_BASE}/api/admin/ingestion/imports/preview-text?provider=DCS&sourceVersion=LFS-2026-Q2&developmentFixture=true`,
       {
         headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'text/plain' },
         data: 'career_id,slsco_code,metric_type,value,unit,currency,geography,period_start,period_end\nsoftware-engineer,2512,MEDIAN_SALARY,130000,CURRENCY_ANNUAL,USD,US,2026-01-01,2026-06-30\n',
       }
     );
-    expect(dcsBad.ok()).toBeTruthy();
-    const dcsJson = await dcsBad.json();
-    expect(dcsJson.valid).toBe(false);
-    expect(dcsJson.errors[0].field).toBe('geography');
+    expect(dcsDeferred.status()).toBe(400);
+    expect((await dcsDeferred.text()).toLowerCase()).toContain('deferred');
+
+    // 7. Active BLS rejects non-US geography (LK)
+    const blsBad = await request.post(
+      `${API_BASE}/api/admin/ingestion/imports/preview-text?provider=BLS&sourceVersion=OEWS-2025-MAY&developmentFixture=true`,
+      {
+        headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'text/plain' },
+        data: 'career_id,soc_code,metric_type,value,unit,currency,geography,period_start,period_end\nsoftware-engineer,15-1252,MEDIAN_SALARY,130000,CURRENCY_ANNUAL,USD,LK,2025-05-01,2025-05-31\n',
+      }
+    );
+    expect(blsBad.ok()).toBeTruthy();
+    const blsJson = await blsBad.json();
+    expect(blsJson.valid).toBe(false);
+    expect(blsJson.errors[0].field).toBe('geography');
   });
 });
