@@ -407,6 +407,9 @@ public class CareerEvidenceService {
 
         Set<String> answeredQuestionIds = new HashSet<>();
         for (UserQuestionAnswer answer : answers) {
+            if (answer.getQuestion() != null && Boolean.FALSE.equals(answer.getQuestion().getIsActive())) {
+                continue; // Inactive questions remain in history but never influence matching signals
+            }
             List<String> optionIds = parseOptionIds(answer.getSelectedOptionIds());
             if (!optionIds.isEmpty()) {
                 String qId = answer.getQuestion() != null ? answer.getQuestion().getId() : null;
