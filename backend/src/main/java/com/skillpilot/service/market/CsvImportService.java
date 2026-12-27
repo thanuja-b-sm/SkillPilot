@@ -300,9 +300,9 @@ public class CsvImportService {
                     "ONET,15-1252.00,Software Developers,Software Engineering,Develops computer applications and system programs.\n" +
                     "ONET,15-2051.00,Data Scientists,Data & Analytics,Develops analytical models and algorithms from structured data.\n";
         } else if ("market-observations".equalsIgnoreCase(templateType)) {
-            return "career_id,slsco_code,metric_type,value,unit,currency,geography,period_start,period_end,sample_size,coverage,methodology,confidence\n" +
-                    "cloud-devops-engineer,2512,MEDIAN_SALARY,350000,CURRENCY_MONTHLY,LKR,LK,2026-01-01,2026-06-30,450,NATIONAL,DCS_LABOUR_FORCE_SURVEY,MEDIUM\n" +
-                    "software-engineer,2512,EMPLOYMENT_COUNT,38500,PERSONS,,LK,2026-01-01,2026-06-30,1200,NATIONAL,DCS_LABOUR_FORCE_SURVEY,MEDIUM\n";
+            return "career_id,soc_code,metric_type,value,text_value,unit,currency,geography,period_start,period_end,sample_size,coverage,methodology,confidence,is_projection\n" +
+                    "software-engineer,15-1252,MEDIAN_SALARY,,FORMAT_EXAMPLE_ONLY,CURRENCY_ANNUAL,USD,US,2025-05-01,2025-05-31,,NATIONAL,BLS_OEWS_SURVEY,MEDIUM,false\n" +
+                    "software-engineer,15-1252,PROJECTED_GROWTH,,FORMAT_EXAMPLE_ONLY,PERCENT,,US,2025-01-01,2035-12-31,,NATIONAL,BLS_10YR_EMPLOYMENT_PROJECTIONS,MEDIUM,true\n";
         } else if ("skills".equalsIgnoreCase(templateType)) {
             return "name,category,description\n" +
                     "Kubernetes Security,Cloud & Infrastructure,Securing container clusters and network policies.\n" +

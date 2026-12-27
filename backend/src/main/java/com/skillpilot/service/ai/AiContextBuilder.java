@@ -249,9 +249,11 @@ public class AiContextBuilder {
             String openings = profile.getProjectedAnnualOpenings() != null ? String.format("%.0f", profile.getProjectedAnnualOpenings()) : "UNAVAILABLE";
             String vacancies = profile.getCurrentJobPostings() != null ? String.format("%.0f", profile.getCurrentJobPostings()) : "UNAVAILABLE";
 
-            String releasePeriod = "2024";
-            if (profile.getSources() != null && !profile.getSources().isEmpty()) {
-                releasePeriod = profile.getSources().get(0).getRelease() != null ? profile.getSources().get(0).getRelease() : "2024";
+            String releasePeriod = "UNAVAILABLE";
+            if (profile.getSources() != null && !profile.getSources().isEmpty()
+                    && profile.getSources().get(0).getRelease() != null
+                    && !profile.getSources().get(0).getRelease().isBlank()) {
+                releasePeriod = profile.getSources().get(0).getRelease();
             }
 
             return MarketExplanationContext.builder()
@@ -266,7 +268,7 @@ public class AiContextBuilder {
                     .projectedOpenings(openings)
                     .liveVacanciesAdzuna(vacancies)
                     .provenanceMap(prov)
-                    .primarySource(profile.getPrimarySource() != null ? profile.getPrimarySource() : "Official Labor Dataset")
+                    .primarySource(profile.getPrimarySource() != null && !profile.getPrimarySource().isBlank() ? profile.getPrimarySource() : "UNAVAILABLE")
                     .period(releasePeriod)
                     .build();
         }
@@ -286,8 +288,8 @@ public class AiContextBuilder {
                 .projectedOpenings("UNAVAILABLE")
                 .liveVacanciesAdzuna("UNAVAILABLE")
                 .provenanceMap(Map.of("all", "UNAVAILABLE"))
-                .primarySource("SkillPilot Market Registry")
-                .period("2024")
+                .primarySource("UNAVAILABLE")
+                .period("UNAVAILABLE")
                 .build();
     }
 

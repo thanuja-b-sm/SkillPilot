@@ -294,20 +294,9 @@ public class MarketSourceHealthService {
                         : "Taxonomy is up to date.";
             }
         } else {
-            // DCS
-            if ("HEALTHY".equalsIgnoreCase(effectiveStatus) || effectiveStatus == null) {
-                effectiveStatus = "DATASET_NOT_IMPORTED";
-            }
-            if (lastImportedAt == null) {
-                freshnessStatus = publishedCount > 0 ? "UNKNOWN" : "NOT_IMPORTED";
-                recommendedAction = "Import an official Sri Lanka DCS Labour Force Survey release CSV/TSV.";
-            } else if (lastImportedAt.isBefore(LocalDateTime.now().minusDays(180))) {
-                freshnessStatus = "STALE";
-                recommendedAction = "Check for a newer quarterly or annual DCS Labour Force Survey release.";
-            } else {
-                freshnessStatus = "CURRENT";
-                recommendedAction = "Local Sri Lanka observations are imported and attributed to DCS.";
-            }
+            effectiveStatus = effectiveStatus == null ? "UNKNOWN" : effectiveStatus;
+            freshnessStatus = lastImportedAt == null ? "NOT_IMPORTED" : "UNKNOWN";
+            recommendedAction = "No active import workflow configured for " + upper + ".";
         }
 
         return MarketSourceHealthResponse.builder()

@@ -19,13 +19,12 @@ import java.util.stream.Collectors;
  * Service managing labor market intelligence, career market profiles, and historical observations.
  *
  * CRITICAL ARCHITECTURAL RULES:
- * 1. Historical observations are append-only. New API retrievals insert new observations; older ones are never mutated.
- * 2. Precedence:
- *    - Sri Lanka: DCS > ILOSTAT > Admin Verified CSV.
- *    - United States: BLS > Adzuna (vacancies only) > other sources.
- * 3. Strict Sri Lanka realism: Adzuna does not support LK. LK vacancies are strictly null / UNAVAILABLE.
- * 4. Deduplication protection: Identical observations within 12 hours are suppressed.
- * 5. Error isolation: External provider failures never break core student workflows.
+ * 1. Historical observations are append-only. New releases insert new observations; older ones are never mutated.
+ * 2. Active Phase 2 sources: O*NET 31.1 (occupation taxonomy) and BLS (US May 2025 OEWS & 2025-2035 Projections).
+ * 3. Sri Lanka DCS is deferred; ESCO, Adzuna, and ILOSTAT are retired (historical provenance preserved).
+ * 4. Synthetic DEVELOPMENT_FIXTURE rows are excluded from student-facing authoritative profiles.
+ * 5. No cross-geography fallback (US data is never substituted for LK or global), no fabricated employers or defaults.
+ * 6. Error isolation: External provider failures never break core student workflows.
  */
 @Service
 @RequiredArgsConstructor
