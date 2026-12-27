@@ -141,22 +141,22 @@ class FlywayMigrationSafetyConfigurationTest {
     }
 
     @Test
-    void reportsUpToDateAndSupportedOnV35SchemaAndUpgradeAllowedFromV33() {
-        DriverManagerDataSource v33Source = source("upgrade_v33_to_v35");
+    void reportsUpToDateAndSupportedOnV36SchemaAndUpgradeAllowedFromV33() {
+        DriverManagerDataSource v33Source = source("upgrade_v33_to_v36");
         flyway(v33Source, "33").migrate();
         var v33Report = FlywayMigrationSafetyConfiguration.inspectReadOnly(v33Source, flyway(v33Source, null));
         assertFalse(v33Report.isUpgradeBlocked());
         assertEquals("UPGRADE_ALLOWED", v33Report.getCompatibilityStatus());
         assertEquals("33", v33Report.getCurrentVersion());
 
-        DriverManagerDataSource dataSource = source("uptodate_v35");
-        flyway(dataSource, "35").migrate();
+        DriverManagerDataSource dataSource = source("uptodate_v36");
+        flyway(dataSource, "36").migrate();
         Flyway flyway = flyway(dataSource, null);
 
         var report = FlywayMigrationSafetyConfiguration.inspectReadOnly(dataSource, flyway);
         assertFalse(report.isUpgradeBlocked());
         assertEquals("UP_TO_DATE", report.getCompatibilityStatus());
-        assertEquals("35", report.getCurrentVersion());
+        assertEquals("36", report.getCurrentVersion());
         assertTrue(report.getPendingVersions().isEmpty());
     }
 
