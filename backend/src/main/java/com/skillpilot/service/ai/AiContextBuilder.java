@@ -84,21 +84,21 @@ public class AiContextBuilder {
         String title = career != null ? career.getTitle() : "Target Career";
 
         return CareerExplanationContext.builder()
-                .careerId(targetCareerId != null ? targetCareerId : "default")
+                .careerId(targetCareerId != null ? targetCareerId : "unavailable")
                 .careerTitle(title)
-                .fitScore(50)
-                .fitLabel("MODERATE_FIT")
-                .confidence("LOW")
-                .dimensionScores(Map.of("skills", 50, "interests", 50, "education", 50, "experience", 50, "orientation", 50))
-                .strengths(List.of("Exploratory assessment profile"))
-                .limitingEvidence(List.of("Awaiting comprehensive skill evaluations"))
+                .fitScore(null)
+                .fitLabel("INSUFFICIENT_DATA")
+                .confidence("INSUFFICIENT_DATA")
+                .dimensionScores(Collections.emptyMap())
+                .strengths(List.of())
+                .limitingEvidence(List.of("Insufficient verified assessment and profile evidence"))
                 .userInterests(List.of())
-                .educationAlignment("Evidence pending")
-                .experienceRelevance("Evidence pending")
-                .orientationAlignment("Evidence pending")
+                .educationAlignment("UNASSESSED")
+                .experienceRelevance("UNASSESSED")
+                .orientationAlignment("UNASSESSED")
                 .matchedSkills(List.of())
                 .missingSkills(List.of())
-                .targetGoal("Exploratory Readiness")
+                .targetGoal("INSUFFICIENT_DATA")
                 .build();
     }
 
@@ -158,15 +158,15 @@ public class AiContextBuilder {
         return SkillGapExplanationContext.builder()
                 .targetCareerTitle(targetCareerTitle)
                 .skillId(skillId != null ? skillId : "unspecified")
-                .skillName(skillId != null ? skillId : "Target Core Skill")
-                .requiredLevel(3)
-                .currentLevel(0)
+                .skillName(skillId != null ? skillId : "UNAVAILABLE")
+                .requiredLevel(null)
+                .currentLevel(null)
                 .status("UNASSESSED")
-                .priority(1)
-                .essentiality("CORE")
+                .priority(null)
+                .essentiality("UNAVAILABLE")
                 .prerequisites(List.of())
                 .evidenceSource("UNASSESSED")
-                .evidenceConfidence("LOW")
+                .evidenceConfidence("INSUFFICIENT_DATA")
                 .build();
     }
 
@@ -212,16 +212,16 @@ public class AiContextBuilder {
         }
 
         return RoadmapExplanationContext.builder()
-                .targetCareerTitle("Target Career")
-                .currentFocusTaskTitle("Foundational Milestone Setup")
-                .nextBestAction("Configure career target and weekly capacity to generate personalized roadmap")
-                .milestoneTitle("Phase 1: Foundations")
-                .milestoneOrder(1)
+                .targetCareerTitle("UNAVAILABLE")
+                .currentFocusTaskTitle("No active roadmap initialized")
+                .nextBestAction("Set a target career and weekly capacity to generate a personalized roadmap")
+                .milestoneTitle("UNAVAILABLE")
+                .milestoneOrder(null)
                 .taskDependencies(List.of())
                 .taskState("PENDING_INITIALIZATION")
-                .availableCapacityHours(8)
-                .baselineReadiness(0)
-                .estimatedHours(10)
+                .availableCapacityHours(null)
+                .baselineReadiness(null)
+                .estimatedHours(null)
                 .build();
     }
 

@@ -24,7 +24,7 @@ interface MarketSnapshotProps {
 }
 
 export const MarketSnapshot: React.FC<MarketSnapshotProps> = ({ careerId, careerTitle }) => {
-  const [selectedGeography, setSelectedGeography] = useState<'LK' | 'US'>('LK');
+  const [selectedGeography, setSelectedGeography] = useState<'LK' | 'US'>('US');
   const [marketProfile, setMarketProfile] = useState<CareerMarketProfile | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,28 +144,59 @@ export const MarketSnapshot: React.FC<MarketSnapshotProps> = ({ careerId, career
         <div className="space-y-4">
           {(() => {
             const postings = marketProfile.currentJobPostings ?? marketProfile.activeJobPostings;
-            const trend = marketProfile.demandLevel ?? marketProfile.demandTrend ?? 'STABLE';
+            const trend = marketProfile.demandLevel ?? marketProfile.demandTrend ?? 'INSUFFICIENT_DATA';
             const projGrowth = marketProfile.projectedGrowthRate ?? marketProfile.projectedEmploymentGrowth;
             const obsGrowth = marketProfile.observedGrowthRate ?? marketProfile.observedEmploymentGrowth;
             const openings = marketProfile.projectedAnnualOpenings;
+            const isFixtureOnly = marketProfile.dataClassification === 'DEVELOPMENT_FIXTURE';
+            const isUnavailable = marketProfile.availability === false || isFixtureOnly;
             const salaryDisplay = marketProfile.medianSalary != null
               ? (marketProfile.currency === 'LKR'
                   ? `LKR ${marketProfile.medianSalary.toLocaleString()}/mo`
-                  : `$${marketProfile.medianSalary.toLocaleString()}/yr`)
-              : (marketProfile.salaryFormatted || 'UNKNOWN');
+                  : marketProfile.currency === 'USD'
+                  ? `$${marketProfile.medianSalary.toLocaleString()}/yr`
+                  : `${marketProfile.currency || ''} ${marketProfile.medianSalary.toLocaleString()}`.trim())
+              : (marketProfile.salaryFormatted || 'Unavailable');
 
             const skillsList = marketProfile.topSkills && marketProfile.topSkills.length > 0
               ? marketProfile.topSkills.map((s: any) => typeof s === 'string' ? s : s.skillName)
               : (marketProfile.topMarketSkills || []);
 
             const sourcesList = marketProfile.sources && marketProfile.sources.length > 0
-              ? marketProfile.sources.map((s: any) => typeof s === 'string' ? s : (s.displayName || s.source || 'Official Source')).join(', ')
-              : (marketProfile.primarySource || 'Official Labor Records');
+              ? marketProfile.sources.map((s: any) => typeof s === 'string' ? s : (s.displayName || s.source || 'Unverified source')).join(', ')
+              : (marketProfile.primarySource || 'Unavailable');
 
-            const coverageText = marketProfile.coverage || marketProfile.coverageLevel || 'SUPPORTED';
+            const coverageText = marketProfile.coverage || marketProfile.coverageLevel || 'UNAVAILABLE';
 
             return (
               <>
+                {isUnavailable && (
+                  <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-800/60 text-xs text-amber-200 flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-bold">
+                        {isFixtureOnly
+                          ? 'Official market data not yet imported (development fixture quarantined).'
+                          : selectedGeography === 'LK'
+                          ? 'Sri Lanka (DCS) market data is deferred for this phase.'
+                          : 'No verified market observations are currently available for this role.'}
+                      </span>
+                      <p className="text-[11px] text-amber-200/80 mt-0.5">
+                        {selectedGeography === 'LK'
+                          ? 'U.S. reference data is never substituted for Sri Lankan market statistics.'
+                          : 'SkillPilot does not fabricate salaries, openings, demand, or employer lists.'}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {!isUnavailable && selectedGeography === 'US' && (
+                  <div className="px-3 py-2 rounded-xl bg-blue-950/30 border border-blue-800/50 text-[11px] text-blue-200 flex items-center gap-2">
+                    <Globe className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                    <span>U.S. reference market context only — do not extrapolate as Sri Lankan or global figures.</span>
+                  </div>
+                )}
+
                 {/* Key Metrics Grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {/* 1. Demand Trend / Vacancies */}
