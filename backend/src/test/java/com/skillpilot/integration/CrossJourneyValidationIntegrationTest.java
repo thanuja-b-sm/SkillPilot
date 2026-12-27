@@ -331,37 +331,70 @@ class CrossJourneyValidationIntegrationTest {
     @Order(3)
     @DisplayName("Scenario B: BLS OFFICIAL_RELEASE market data returns US-only P25/P75 percentiles, excludes DEVELOPMENT_FIXTURE, and reports missing data honestly")
     void scenarioB_marketDataOfficialVsFixtureAndMissing() {
-        Integer officialCount = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM market_observations WHERE source = 'BLS' AND data_classification = 'OFFICIAL_RELEASE'",
-                Integer.class);
-        assertThat(officialCount).isGreaterThan(0);
-
-        String blsCareerId = jdbcTemplate.queryForObject(
-                "SELECT career_id FROM market_observations WHERE source = 'BLS' AND data_classification = 'OFFICIAL_RELEASE' LIMIT 1",
-                String.class);
-
-        CareerMarketProfileResponse profile = marketIntelligenceService.getCareerMarketProfile(blsCareerId, "US");
-        assertThat(profile.getAvailability()).isTrue();
-        assertThat(profile.getGeography()).isEqualTo("US");
-        assertThat(profile.getDataClassification()).isNotEqualTo("DEVELOPMENT_FIXTURE");
-        if (profile.getMedianSalary() != null && profile.getSalaryRangeLow() != null && profile.getSalaryRangeHigh() != null) {
-            assertThat(profile.getSalaryRangeLow()).isLessThanOrEqualTo(profile.getMedianSalary());
-            assertThat(profile.getMedianSalary()).isLessThanOrEqualTo(profile.getSalaryRangeHigh());
-        }
-
-        // Verify missing market data on a disposable career returns honest UNAVAILABLE
         String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String officialCareerId = "p4c-bls-" + suffix;
+        String fixtureOnlyCareerId = "p4c-fixonly-" + suffix;
         String emptyCareerId = "p4c-nomarket-" + suffix;
+        String runId = "p4c-bls-run-" + suffix;
+        LocalDateTime now = LocalDateTime.now();
+
         try {
+            Career officialCareer = careerRepository.save(Career.builder()
+                    .id(officialCareerId).title("P4C BLS Official " + suffix)
+                    .category("Engineering").description("Controlled Scenario B official BLS test career.")
+                    .demoScope("SECONDARY").isActive(true).build());
+            Career fixtureOnlyCareer = careerRepository.save(Career.builder()
+                    .id(fixtureOnlyCareerId).title("P4C Fixture Only " + suffix)
+                    .category("Engineering").description("Controlled Scenario B fixture-only test career.")
+                    .demoScope("SECONDARY").isActive(true).build());
             careerRepository.save(Career.builder()
                     .id(emptyCareerId).title("P4C No Market " + suffix)
                     .category("Other").description("No observations exist.")
                     .demoScope("SECONDARY").isActive(true).build());
+
+            // Seed controlled official BLS P25/P50/P75 observations + a quarantined bogus fixture
+            jdbcTemplate.update(
+                    "INSERT INTO market_observations (id, career_id, source, metric_type, numeric_value, unit, currency, geography, data_classification, is_synthetic_fixture, is_projection, confidence, retrieved_at) "
+                            + "VALUES (?, ?, 'BLS', 'SALARY_RANGE_LOW', 100000.0, 'CURRENCY_ANNUAL', 'USD', 'US', 'OFFICIAL_RELEASE', false, false, 'HIGH', ?),"
+                            + "(?, ?, 'BLS', 'MEDIAN_SALARY', 130000.0, 'CURRENCY_ANNUAL', 'USD', 'US', 'OFFICIAL_RELEASE', false, false, 'HIGH', ?),"
+                            + "(?, ?, 'BLS', 'SALARY_RANGE_HIGH', 165000.0, 'CURRENCY_ANNUAL', 'USD', 'US', 'OFFICIAL_RELEASE', false, false, 'HIGH', ?),"
+                            + "(?, ?, 'BLS', 'MEDIAN_SALARY', 999999.0, 'CURRENCY_ANNUAL', 'USD', 'US', 'DEVELOPMENT_FIXTURE', true, false, 'INSUFFICIENT_DATA', ?),"
+                            + "(?, ?, 'BLS', 'MEDIAN_SALARY', 888888.0, 'CURRENCY_ANNUAL', 'USD', 'US', 'DEVELOPMENT_FIXTURE', true, false, 'INSUFFICIENT_DATA', ?)",
+                    "p4c-obs-p25-" + suffix, officialCareer.getId(), now,
+                    "p4c-obs-p50-" + suffix, officialCareer.getId(), now,
+                    "p4c-obs-p75-" + suffix, officialCareer.getId(), now,
+                    "p4c-obs-bogus-" + suffix, officialCareer.getId(), now.plusSeconds(1),
+                    "p4c-obs-fix-" + suffix, fixtureOnlyCareer.getId(), now
+            );
+
+            // 1. Official + quarantined fixture: ONLY official values returned
+            CareerMarketProfileResponse profile = marketIntelligenceService.getCareerMarketProfile(officialCareerId, "US");
+            assertThat(profile.getAvailability()).isTrue();
+            assertThat(profile.getGeography()).isEqualTo("US");
+            assertThat(profile.getDataClassification()).isEqualTo("OFFICIAL_RELEASE");
+            assertThat(profile.getSalaryRangeLow()).isEqualTo(100000.0);
+            assertThat(profile.getMedianSalary()).isEqualTo(130000.0);
+            assertThat(profile.getSalaryRangeHigh()).isEqualTo(165000.0);
+            assertThat(profile.getSalaryRangeLow()).isLessThanOrEqualTo(profile.getMedianSalary());
+            assertThat(profile.getMedianSalary()).isLessThanOrEqualTo(profile.getSalaryRangeHigh());
+
+            // 2. Fixture-only career: quarantined, never exposes synthetic salary
+            CareerMarketProfileResponse fixtureOnly = marketIntelligenceService.getCareerMarketProfile(fixtureOnlyCareerId, "US");
+            assertThat(fixtureOnly.getAvailability()).isFalse();
+            assertThat(fixtureOnly.getCoverage()).isEqualTo("UNAVAILABLE");
+            assertThat(fixtureOnly.getDataClassification()).isEqualTo("DEVELOPMENT_FIXTURE");
+            assertThat(fixtureOnly.getMedianSalary()).isNull();
+
+            // 3. Empty career with zero observations: honest UNAVAILABLE
             CareerMarketProfileResponse missing = marketIntelligenceService.getCareerMarketProfile(emptyCareerId, "US");
             assertThat(missing.getAvailability()).isFalse();
             assertThat(missing.getCoverage()).isEqualTo("UNAVAILABLE");
+            assertThat(missing.getDataClassification()).isEqualTo("UNAVAILABLE");
             assertThat(missing.getMedianSalary()).isNull();
         } finally {
+            jdbcTemplate.update("DELETE FROM market_observations WHERE id LIKE 'p4c-obs-%'");
+            cleanupPublishedTestCareer(officialCareerId, runId, null);
+            cleanupPublishedTestCareer(fixtureOnlyCareerId, null, null);
             cleanupPublishedTestCareer(emptyCareerId, null, null);
         }
     }

@@ -150,3 +150,22 @@ Exclude `tools/data-pipeline/{onet,bls}/__pycache__/*.pyc` from every commit.
    - `docs/audit/PHASE_4_CHECKPOINT_D_BROWSER_E2E.md`
    - `docs/audit/PHASE_4_CHECKPOINT_D1_UI_CONSISTENCY.md`
    - `docs/audit/PHASE_4_FINAL_VERIFICATION_REPORT.md`
+
+---
+
+## 7. Follow-Up Fix — GitHub Actions Run `52151150755` (2026-12-27)
+
+On the first GitHub Actions run against a **fresh disposable `mysql:8.0` container** (zero pre-imported BLS rows), 3/5 jobs passed (`Python`, `Frontend`, `Backend Unit & H2`), and 2 tests failed:
+
+1. **`CrossJourneyValidationIntegrationTest.scenarioB_marketDataOfficialVsFixtureAndMissing`:**
+   - **Root cause:** Assumed pre-imported `OFFICIAL_RELEASE` BLS rows already existed in `market_observations`.
+   - **Fix:** Made Scenario B fully self-contained — seeds 3 controlled disposable careers (`official+fixture`, `fixture-only`, `empty`), 3 official P25/P50/P75 BLS rows, and 2 quarantined `DEVELOPMENT_FIXTURE` rows, verifies all 3 behaviors strictly, and cleans up all `p4c-obs-%` / `p4c-*` rows in `finally`.
+2. **`phase4-cross-journey.spec.ts:132` (`GET /api/careers/software-engineer/market?geography=US`):**
+   - **Root cause:** On a fresh DB containing only quarantined `V26` fixture rows, `MarketIntelligenceService` intentionally returns `availability: false`, `coverage: "UNAVAILABLE"`, `medianSalary: null`, and `dataClassification: "DEVELOPMENT_FIXTURE"` (verified intentional contract in `MarketProviderIntegrationTest.syntheticFixturesAreQuarantined` and `MarketSnapshot.tsx:151`).
+   - **Fix:** Left `MarketIntelligenceService.java` unchanged to preserve that tested contract, and updated the Playwright assertion to enforce `dataClassification !== 'DEVELOPMENT_FIXTURE'` when `availability` is `true`, and `medianSalary === null` + `dataClassification ∈ {'DEVELOPMENT_FIXTURE', 'UNAVAILABLE'}` when `availability` is `false`.
+
+### Verification Against Fresh Empty `skillpilot_test` (MySQL 8, Flyway `V1–V36`, Dropped Afterward)
+- `CrossJourneyValidationIntegrationTest`: **6/6 PASS (56.46s)**
+- Full Playwright E2E suite (`127.0.0.1:3002 -> 8081`): **9/9 PASS (40.2s)**
+- `git diff --check`: **clean**
+- Ports `3002` & `8081` verified released; `skillpilot_test` dropped; active `skillpilot` / `skillpilot_dev` / `skillpilot_e2e` untouched.

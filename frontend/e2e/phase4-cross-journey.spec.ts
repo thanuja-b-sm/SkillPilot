@@ -124,12 +124,19 @@ test.describe('Phase 4 Checkpoint D: Cross-User Admin -> Student Browser E2E (is
     expect(missingMarket.availability).toBe(false);
     expect(missingMarket.medianSalary).toBeNull();
 
-    // Verify real US-only BLS OFFICIAL_RELEASE market provenance on software-engineer
+    // Verify honest US-only market provenance on software-engineer:
+    // - If OFFICIAL_RELEASE data is imported, it must NOT be classified DEVELOPMENT_FIXTURE.
+    // - On a fresh DB with only quarantined V26 rows, availability must be false and medianSalary null.
     const seMarketResp = await studentPage.request.get(`${API_BASE}/api/careers/software-engineer/market?geography=US`);
     expect(seMarketResp.ok()).toBeTruthy();
     const seMarket = await seMarketResp.json();
     expect(seMarket.geography).toBe('US');
-    expect(seMarket.dataClassification).not.toBe('DEVELOPMENT_FIXTURE');
+    if (seMarket.availability) {
+      expect(seMarket.dataClassification).not.toBe('DEVELOPMENT_FIXTURE');
+    } else {
+      expect(seMarket.medianSalary).toBeNull();
+      expect(['DEVELOPMENT_FIXTURE', 'UNAVAILABLE']).toContain(seMarket.dataClassification);
+    }
 
     // Navigate Student pages in browser (Profile, Target Selection / Discovery, Roadmap + reload)
     await studentPage.goto('/profile');
