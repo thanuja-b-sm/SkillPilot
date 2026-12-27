@@ -1,0 +1,4 @@
+O*NET-SOC Code	Title	Description	Category	Job Zone	Alternate Titles	Skills
+15-1252.00	Software Developers	Research, design, and develop computer and network software or specialized utility programs.	Software Engineering	4	Software Engineer;Application Developer	Python:4:true;Java:4:true;SQL:3:true
+15-2051.00	Data Scientists	Develop and implement algorithms to analyze structured and unstructured data.	Data & Analytics	5	Applied Scientist;Quantitative Analyst	Python:5:true;SQL:4:true;Machine Learning:4:true
+15-9999.01	E2E Fixture Systems Analyst	Synthetic DEVELOPMENT_FIXTURE occupation used strictly for automated E2E verification.	Engineering	4	Fixture Analyst	SQL:3:true;Problem Solving:4:true
