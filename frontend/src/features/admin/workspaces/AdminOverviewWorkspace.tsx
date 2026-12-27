@@ -83,7 +83,7 @@ export const AdminOverviewWorkspace: React.FC<AdminOverviewWorkspaceProps> = ({ 
     ?? metricsSummary?.activeResources 
     ?? (integrityReport?.learningResourceCount ?? 'UNAVAILABLE');
 
-  const openTicketsCount = ticketStats?.openCount ?? ticketStats?.openTickets ?? 0;
+  const openTicketsCount = ticketStats?.openCount ?? ticketStats?.openTickets ?? 'UNAVAILABLE';
   const unresolvedErrorsCount = recentErrors.filter(e => !e.isResolved).length;
   const lastBackup = backups.length > 0 ? backups[0] : null;
 
@@ -138,21 +138,25 @@ export const AdminOverviewWorkspace: React.FC<AdminOverviewWorkspaceProps> = ({ 
                 <Server className="w-4 h-4 text-cyan-400" />
                 <h3 className="font-bold text-white text-sm">System Status</h3>
               </div>
-              <span className="text-[11px] font-mono text-emerald-400 font-semibold">
-                {systemHealth?.apiStatus || 'HEALTHY'}
+              <span className={`text-[11px] font-mono font-semibold ${systemHealth?.apiStatus ? 'text-emerald-400' : 'text-slate-400'}`}>
+                {systemHealth?.apiStatus || 'UNAVAILABLE'}
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="bg-slate-950/60 p-3 rounded-lg border border-slate-800">
                 <span className="text-[10px] uppercase font-bold text-slate-500 block mb-1">API Status</span>
-                <span className="font-semibold text-emerald-400">{systemHealth?.apiStatus || 'HEALTHY'}</span>
+                <span className={`font-semibold ${systemHealth?.apiStatus ? 'text-emerald-400' : 'text-slate-400'}`}>
+                  {systemHealth?.apiStatus || 'UNAVAILABLE'}
+                </span>
                 <div className="text-[10px] text-slate-500 mt-1">REST Controllers Active</div>
               </div>
 
               <div className="bg-slate-950/60 p-3 rounded-lg border border-slate-800">
                 <span className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Database</span>
-                <span className="font-semibold text-white">{systemHealth?.databaseStatus || (metricsSummary?.databaseStatus === 'UP' ? 'CONNECTED' : 'CONNECTED')}</span>
+                <span className="font-semibold text-white">
+                  {systemHealth?.databaseStatus || (metricsSummary?.databaseStatus === 'UP' ? 'CONNECTED' : metricsSummary?.databaseStatus ? metricsSummary.databaseStatus : 'UNAVAILABLE')}
+                </span>
                 <div className="text-[10px] text-slate-400 font-mono mt-1">
                   Latency: {systemHealth?.databaseLatencyMs !== undefined ? `${systemHealth.databaseLatencyMs} ms` : (metricsSummary?.databaseLatencyMs !== undefined ? `${metricsSummary.databaseLatencyMs} ms` : 'UNAVAILABLE')}
                 </div>

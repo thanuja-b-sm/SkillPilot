@@ -170,7 +170,7 @@ export const AssessmentWorkspace: React.FC<AssessmentWorkspaceProps> = ({ adminC
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
-            Configure diagnostic assessment questions, multiple-choice options, and underlying skill signaling weights.
+            Manage diagnostic questions, options, and informational skill taxonomy links. Work-orientation mappings (V35) drive V5 orientation fit; skill links do not alter student skill proficiency.
           </p>
         </div>
 
