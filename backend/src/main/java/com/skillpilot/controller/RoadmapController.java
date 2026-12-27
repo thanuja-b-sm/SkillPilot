@@ -1,7 +1,6 @@
 package com.skillpilot.controller;
 
-import com.skillpilot.dto.request.MilestoneProgressUpdateRequest;
-import com.skillpilot.dto.request.RoadmapGenerateRequest;
+import com.skillpilot.dto.request.*;
 import com.skillpilot.dto.response.CareerRoadmapResponse;
 import com.skillpilot.dto.response.RoadmapMilestoneResponse;
 import com.skillpilot.security.SecurityUser;
@@ -18,16 +17,7 @@ public class RoadmapController {
 
     private final RoadmapService roadmapService;
 
-    @PostMapping("/api/user/roadmaps/generate")
-    public ResponseEntity<CareerRoadmapResponse> generateRoadmap(
-            @AuthenticationPrincipal SecurityUser securityUser,
-            @Valid @RequestBody(required = false) RoadmapGenerateRequest request) {
-        int duration = (request != null && request.getDurationMonths() != null) ? request.getDurationMonths() : 6;
-        CareerRoadmapResponse response = roadmapService.generateAndPersistRoadmap(securityUser.getId(), duration);
-        return ResponseEntity.ok(response);
-    }
-
-    @GetMapping("/api/user/roadmaps")
+    @GetMapping({"/api/user/roadmap", "/api/user/roadmaps"})
     public ResponseEntity<CareerRoadmapResponse> getUserRoadmap(
             @AuthenticationPrincipal SecurityUser securityUser) {
         CareerRoadmapResponse response = roadmapService.getRoadmapForUser(securityUser.getId());
@@ -39,6 +29,87 @@ public class RoadmapController {
             @AuthenticationPrincipal SecurityUser securityUser,
             @PathVariable String roadmapId) {
         CareerRoadmapResponse response = roadmapService.getRoadmapById(securityUser.getId(), roadmapId);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping({"/api/user/roadmap/generate", "/api/user/roadmaps/generate"})
+    public ResponseEntity<CareerRoadmapResponse> generateRoadmap(
+            @AuthenticationPrincipal SecurityUser securityUser,
+            @Valid @RequestBody(required = false) RoadmapGenerateRequest request) {
+        Integer duration = request != null ? request.getDurationMonths() : null;
+        Integer hours = request != null ? request.getWeeklyHours() : null;
+        CareerRoadmapResponse response = roadmapService.generateAndPersistRoadmap(securityUser.getId(), duration, hours);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/api/user/roadmap/regenerate")
+    public ResponseEntity<CareerRoadmapResponse> regenerateRoadmap(
+            @AuthenticationPrincipal SecurityUser securityUser,
+            @Valid @RequestBody(required = false) RoadmapGenerateRequest request) {
+        CareerRoadmapResponse response = roadmapService.regenerateRoadmap(securityUser.getId(), request);
+        return ResponseEntity.ok(response);
+    }
+
+    @PutMapping("/api/user/roadmap/preferences")
+    public ResponseEntity<CareerRoadmapResponse> updatePreferences(
+            @AuthenticationPrincipal SecurityUser securityUser,
+            @Valid @RequestBody RoadmapPreferencesRequest request) {
+        CareerRoadmapResponse response = roadmapService.updatePreferences(securityUser.getId(), request);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/api/user/roadmap/tasks/{taskId}/complete")
+    public ResponseEntity<CareerRoadmapResponse> completeTask(
+            @AuthenticationPrincipal SecurityUser securityUser,
+            @PathVariable String taskId,
+            @RequestBody(required = false) TaskCompletionRequest request) {
+        if (request == null) {
+            request = TaskCompletionRequest.builder().completed(true).build();
+        }
+        CareerRoadmapResponse response = roadmapService.completeTask(securityUser.getId(), taskId, request);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/api/user/roadmap/tasks/{taskId}/move")
+    public ResponseEntity<CareerRoadmapResponse> moveTask(
+            @AuthenticationPrincipal SecurityUser securityUser,
+            @PathVariable String taskId,
+            @Valid @RequestBody TaskMoveRequest request) {
+        CareerRoadmapResponse response = roadmapService.moveTask(securityUser.getId(), taskId, request);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/api/user/roadmap/tasks/{taskId}/note")
+    public ResponseEntity<CareerRoadmapResponse> addNoteToTask(
+            @AuthenticationPrincipal SecurityUser securityUser,
+            @PathVariable String taskId,
+            @RequestBody TaskNoteRequest request) {
+        CareerRoadmapResponse response = roadmapService.addNoteToTask(securityUser.getId(), taskId, request);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/api/user/roadmap/tasks/{taskId}/skip")
+    public ResponseEntity<CareerRoadmapResponse> skipTask(
+            @AuthenticationPrincipal SecurityUser securityUser,
+            @PathVariable String taskId,
+            @RequestBody(required = false) TaskSkipRequest request) {
+        CareerRoadmapResponse response = roadmapService.skipTask(securityUser.getId(), taskId, request);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/api/user/roadmap/tasks/{taskId}/defer")
+    public ResponseEntity<CareerRoadmapResponse> deferTask(
+            @AuthenticationPrincipal SecurityUser securityUser,
+            @PathVariable String taskId,
+            @RequestBody(required = false) TaskDeferRequest request) {
+        CareerRoadmapResponse response = roadmapService.deferTask(securityUser.getId(), taskId, request);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/api/user/roadmap/replan")
+    public ResponseEntity<CareerRoadmapResponse> replanRoadmap(
+            @AuthenticationPrincipal SecurityUser securityUser) {
+        CareerRoadmapResponse response = roadmapService.replanRoadmap(securityUser.getId());
         return ResponseEntity.ok(response);
     }
 

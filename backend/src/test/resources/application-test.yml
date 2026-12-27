@@ -12,10 +12,10 @@ spring:
     driver-class-name: org.h2.Driver
 
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     show-sql: false
-    database-platform: org.hibernate.dialect.H2Dialect
 
   flyway:
     enabled: true
@@ -29,11 +29,15 @@ skillpilot:
     expiration-ms: 86400000
   cors:
     allowed-origin: http://localhost:3000
+  scheduling:
+    enabled: false
 
 gemini:
   api-key: "test-key-not-used"
-  model: gemini-flash-latest
+  model: gemini-3.8-flash
   enabled: false
   timeout-ms: 15000
   temperature: 0.1
-  max-output-tokens: 1000
+  max-output-tokens: 1500
+  cache-ttl-minutes: 60
+  project-id: skillpilot-v3-gemini

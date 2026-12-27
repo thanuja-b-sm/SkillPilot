@@ -29,7 +29,7 @@ public class SavedCareer {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "career_id", nullable = false)
     private Career career;
 

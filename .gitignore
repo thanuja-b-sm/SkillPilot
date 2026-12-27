@@ -15,7 +15,7 @@ frontend/dist/
 frontend/coverage/
 
 # ---- Maven (Backend & Build Output) ----------------------
-target/
+/target/
 backend/target/
 backend/*.jar
 # Keep Maven Wrapper files tracked (do NOT ignore)
@@ -31,9 +31,10 @@ backend/*.jar
 *.nar
 hs_err_pid*
 
-# ---- Logs -------------------------------------------------
+# ---- Logs & Runtime Backups -------------------------------
 *.log
 logs/
+backend/backups/
 
 # ---- OS Files ---------------------------------------------
 .DS_Store
@@ -52,3 +53,9 @@ desktop.ini
 
 # ---- Test Coverage ----------------------------------------
 coverage/
+frontend/playwright-report/
+frontend/test-results/
+
+# ---- Python Cache -----------------------------------------
+__pycache__/
+*.py[cod]

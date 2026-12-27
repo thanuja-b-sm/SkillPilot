@@ -2,6 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { Compass, Mail, Lock, ArrowRight, Info, X, CheckCircle2, KeyRound, AlertCircle, Sparkles, Eye, EyeOff, Clock, RotateCw, ShieldCheck } from 'lucide-react';
 
+import { authApi } from '../api';
+
 export const LoginPage: React.FC = () => {
   const { loginWithAuthData, navigateTo, showToast } = useApp();
 
@@ -9,7 +11,6 @@ export const LoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-
 
   const handleStudentLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -19,26 +20,17 @@ export const LoginPage: React.FC = () => {
     }
     setIsLoading(true);
     try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
-      });
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => null);
-        showToast(errorData?.message || 'Invalid email or password', 'error');
-        return;
-      }
-      const data = await res.json();
+      const data = await authApi.login({ email, password });
       const roleStr = data.userRole || data.userProfile?.userRole || data.userProfile?.role;
-      loginWithAuthData(data.token, data.userProfile, roleStr);
+      loginWithAuthData(data.token, data.userProfile!, roleStr);
       showToast(`Welcome back, ${data.userProfile?.name || 'User'}!`, 'success');
     } catch (err) {
-      showToast('Unable to authenticate with backend server', 'error');
+      showToast(err instanceof Error ? err.message : 'Unable to authenticate with backend server', 'error');
     } finally {
       setIsLoading(false);
     }
   };
+
 
   // Forgot Password Enhanced States
   const [showForgotModal, setShowForgotModal] = useState(false);
@@ -161,16 +153,7 @@ export const LoginPage: React.FC = () => {
     setForgotError(null);
     setForgotSuccess(null);
     try {
-      const res = await fetch('/api/auth/forgot-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: forgotEmail.trim() })
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        setForgotError(data?.message || 'Unable to process password recovery request');
-        return;
-      }
+      const data = await authApi.forgotPassword(forgotEmail.trim());
       setForgotStep(2);
       setExpirySeconds(15 * 60);
       setResendCooldown(60);
@@ -178,8 +161,8 @@ export const LoginPage: React.FC = () => {
       setTimeout(() => {
         otpInputRefs.current[0]?.focus();
       }, 100);
-    } catch {
-      setForgotError('Failed to connect to authentication server');
+    } catch (err) {
+      setForgotError(err instanceof Error ? err.message : 'Unable to process password recovery request');
     } finally {
       setForgotLoading(false);
     }
@@ -214,26 +197,17 @@ export const LoginPage: React.FC = () => {
     setForgotLoading(true);
     setForgotError(null);
     try {
-      const res = await fetch('/api/auth/reset-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: forgotEmail.trim(),
-          resetCode: fullCode,
-          newPassword
-        })
+      await authApi.resetPassword({
+        email: forgotEmail.trim(),
+        resetCode: fullCode,
+        newPassword
       });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        setForgotError(data?.message || 'Password reset failed');
-        return;
-      }
       // Step 3: Success Screen
       setForgotStep(3);
       setEmail(forgotEmail);
       setPassword(newPassword);
-    } catch {
-      setForgotError('Failed to complete password reset request');
+    } catch (err) {
+      setForgotError(err instanceof Error ? err.message : 'Password reset failed');
     } finally {
       setForgotLoading(false);
     }

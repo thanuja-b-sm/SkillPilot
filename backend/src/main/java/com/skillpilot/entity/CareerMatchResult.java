@@ -26,9 +26,13 @@ public class CareerMatchResult {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "career_id", nullable = false)
     private Career career;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "run_id")
+    private RecommendationRun run;
 
     @Column(name = "match_score", nullable = false)
     private Integer matchScore;
@@ -36,7 +40,7 @@ public class CareerMatchResult {
     @Column(name = "rank_position", nullable = false)
     private Integer rankPosition;
 
-    @Column(name = "confidence_level", nullable = false, length = 20)
+    @Column(name = "confidence_level", nullable = false, length = 50)
     private String confidenceLevel;
 
     @Column(name = "fit_reason", columnDefinition = "TEXT", nullable = false)
@@ -51,9 +55,9 @@ public class CareerMatchResult {
     @Column(name = "key_gaps", columnDefinition = "JSON")
     private String keyGapsJson;
 
-    @Column(name = "scoring_version", nullable = false, length = 20)
+    @Column(name = "scoring_version", nullable = false, length = 50)
     @Builder.Default
-    private String scoringVersion = "v2.4";
+    private String scoringVersion = "v5.0";
 
     @Column(name = "config_snapshot", columnDefinition = "TEXT")
     private String configSnapshot;

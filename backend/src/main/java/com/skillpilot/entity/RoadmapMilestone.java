@@ -6,9 +6,11 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
-@Table(name = "user_roadmap_milestones")
+@Table(name = "roadmap_milestones")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -21,56 +23,45 @@ public class RoadmapMilestone {
     private String id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "roadmap_id", nullable = false)
-    private Roadmap roadmap;
+    @JoinColumn(name = "phase_id", nullable = false)
+    private RoadmapPhase phase;
 
-    @Column(name = "phase_order", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "skill_id")
+    private Skill skill;
+
+    @Column(nullable = false, length = 150)
+    private String title;
+
+    @Column(columnDefinition = "TEXT", nullable = false)
+    private String description;
+
+    @Column(name = "target_level", nullable = false)
     @Builder.Default
-    private Integer phaseOrder = 1;
-
-    @Column(name = "month_range", nullable = false, length = 50)
-    private String monthRange;
-
-    @Column(name = "phase_title", nullable = false, length = 150)
-    private String phaseTitle;
-
-    @Column(name = "focus_area", nullable = false, length = 200)
-    private String focusArea;
-
-    @Column(name = "expected_outcome", columnDefinition = "TEXT", nullable = false)
-    private String expectedOutcome;
-
-    @Column(columnDefinition = "JSON", nullable = false)
-    private String goals; // JSON string array of goals e.g. ["Goal 1", "Goal 2"]
-
-    @Column(name = "recommended_courses", columnDefinition = "JSON")
-    private String recommendedCourses; // JSON string array of study topic tags
+    private Integer targetLevel = 1;
 
     @Column(nullable = false, length = 20)
     @Builder.Default
-    private String status = "not_started"; // 'completed', 'in_progress', 'not_started'
+    private String priority = "MEDIUM"; // CRITICAL, HIGH, MEDIUM, LOW
 
-    @Column(name = "completion_percentage", nullable = false)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.DECIMAL)
+    @Column(name = "estimated_hours", nullable = false)
     @Builder.Default
-    private Integer completionPercentage = 0;
+    private Double estimatedHours = 10.0;
 
-    @Column(name = "target_skill_id", length = 50)
-    private String targetSkillId;
+    @Column(name = "start_week", nullable = false)
+    @Builder.Default
+    private Integer startWeek = 1;
 
-    @Column(name = "current_level")
-    private Integer currentLevel;
+    @Column(name = "end_week", nullable = false)
+    @Builder.Default
+    private Integer endWeek = 4;
 
-    @Column(name = "required_level")
-    private Integer requiredLevel;
-
-    @Column(name = "gap_severity", length = 30)
-    private String gapSeverity;
-
-    @Column(columnDefinition = "TEXT")
-    private String notes;
-
-    @Column(name = "completed_at")
-    private LocalDateTime completedAt;
+    @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR)
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private RoadmapItemStatus status = RoadmapItemStatus.NOT_STARTED;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -79,4 +70,9 @@ public class RoadmapMilestone {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
+
+    @OneToMany(mappedBy = "milestone", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @OrderBy("taskOrder ASC")
+    @Builder.Default
+    private List<RoadmapTask> tasks = new ArrayList<>();
 }

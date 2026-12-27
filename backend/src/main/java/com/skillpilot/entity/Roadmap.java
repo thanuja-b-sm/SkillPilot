@@ -5,13 +5,15 @@ import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "user_roadmaps", uniqueConstraints = {
-    @UniqueConstraint(name = "uq_user_career_roadmap", columnNames = {"user_id", "career_id"})
+@Table(name = "roadmaps", indexes = {
+    @Index(name = "idx_roadmaps_user_status", columnList = "user_id, status"),
+    @Index(name = "idx_roadmaps_career", columnList = "target_career_id")
 })
 @Getter
 @Setter
@@ -28,26 +30,58 @@ public class Roadmap {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "career_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "target_career_id", nullable = false)
     private Career career;
 
-    @Column(name = "overall_timeline", nullable = false, length = 100)
-    private String overallTimeline;
+    @Column(name = "duration_months", nullable = false)
+    private Integer durationMonths;
 
-    @Column(name = "overall_readiness", nullable = false)
+    @Column(name = "duration_weeks", nullable = false)
+    private Integer durationWeeks;
+
+    @Column(name = "weekly_hours", nullable = false)
+    private Integer weeklyHours;
+
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.DECIMAL)
+    @Column(name = "weekly_capacity_hours", nullable = false)
     @Builder.Default
-    private Integer overallReadiness = 0;
+    private Double weeklyCapacityHours = 6.8;
 
-    @Column(name = "ai_explanation", columnDefinition = "TEXT")
-    private String aiExplanation;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.DECIMAL)
+    @Column(name = "planning_budget_hours", nullable = false)
+    @Builder.Default
+    private Double planningBudgetHours = 163.2;
 
-    @Column(name = "generation_context", columnDefinition = "TEXT")
-    private String generationContext;
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.DECIMAL)
+    @Column(name = "planned_hours", nullable = false)
+    private Double plannedHours;
 
+    @Column(name = "start_date", nullable = false)
+    private LocalDate startDate;
+
+    @Column(name = "expected_end_date", nullable = false)
+    private LocalDate expectedEndDate;
+
+    @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
     @Builder.Default
-    private String status = "active";
+    private RoadmapStatus status = RoadmapStatus.ACTIVE;
+
+    @Column(name = "algorithm_version", nullable = false, length = 50)
+    @Builder.Default
+    private String algorithmVersion = "Adaptive Roadmap v5.0";
+
+    @Column(name = "source_gap_snapshot", columnDefinition = "TEXT")
+    private String sourceGapSnapshot;
+
+    @Column(name = "gap_fingerprint", length = 128)
+    private String gapFingerprint;
+
+    @Column(name = "adaptive_status", nullable = false, length = 30)
+    @Builder.Default
+    private String adaptiveStatus = "ON_TRACK";
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -57,8 +91,13 @@ public class Roadmap {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    @OneToMany(mappedBy = "roadmap", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @OneToMany(mappedBy = "roadmap", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("phaseOrder ASC")
     @Builder.Default
-    private List<RoadmapMilestone> phases = new ArrayList<>();
+    private List<RoadmapPhase> phases = new ArrayList<>();
+
+    @OneToMany(mappedBy = "roadmap", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @OrderBy("createdAt DESC")
+    @Builder.Default
+    private List<RoadmapActivity> activities = new ArrayList<>();
 }

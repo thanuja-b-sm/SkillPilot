@@ -1,0 +1,69 @@
+import { apiClient } from './client';
+import { CareerRoadmap } from '../types';
+
+export const roadmapApi = {
+  get: (): Promise<CareerRoadmap> => {
+    return apiClient.get<CareerRoadmap>('/api/user/roadmap');
+  },
+
+  getById: (roadmapId: string): Promise<CareerRoadmap> => {
+    return apiClient.get<CareerRoadmap>(`/api/user/roadmaps/${roadmapId}`);
+  },
+
+  generate: (durationMonths?: number, weeklyHours?: number): Promise<CareerRoadmap> => {
+    return apiClient.post<CareerRoadmap>('/api/user/roadmap/generate', {
+      durationMonths,
+      weeklyHours
+    });
+  },
+
+  regenerate: (durationMonths?: number, weeklyHours?: number): Promise<CareerRoadmap> => {
+    return apiClient.post<CareerRoadmap>('/api/user/roadmap/regenerate', {
+      durationMonths,
+      weeklyHours
+    });
+  },
+
+  updatePreferences: (durationMonths?: number, weeklyHours?: number): Promise<CareerRoadmap> => {
+    return apiClient.put<CareerRoadmap>('/api/user/roadmap/preferences', {
+      durationMonths,
+      weeklyHours
+    });
+  },
+
+  completeTask: (taskId: string, completed: boolean, note?: string): Promise<CareerRoadmap> => {
+    return apiClient.post<CareerRoadmap>(`/api/user/roadmap/tasks/${taskId}/complete`, {
+      completed,
+      note
+    });
+  },
+
+  moveTask: (taskId: string, newPlannedWeek: number): Promise<CareerRoadmap> => {
+    return apiClient.post<CareerRoadmap>(`/api/user/roadmap/tasks/${taskId}/move`, {
+      newPlannedWeek
+    });
+  },
+
+  addNoteToTask: (taskId: string, note: string): Promise<CareerRoadmap> => {
+    return apiClient.post<CareerRoadmap>(`/api/user/roadmap/tasks/${taskId}/note`, {
+      note
+    });
+  },
+
+  skipTask: (taskId: string, reason?: string): Promise<CareerRoadmap> => {
+    return apiClient.post<CareerRoadmap>(`/api/user/roadmap/tasks/${taskId}/skip`, {
+      reason
+    });
+  },
+
+  deferTask: (taskId: string, deferWeeks?: number, reason?: string): Promise<CareerRoadmap> => {
+    return apiClient.post<CareerRoadmap>(`/api/user/roadmap/tasks/${taskId}/defer`, {
+      deferWeeks,
+      reason
+    });
+  },
+
+  replan: (): Promise<CareerRoadmap> => {
+    return apiClient.post<CareerRoadmap>('/api/user/roadmap/replan');
+  }
+};

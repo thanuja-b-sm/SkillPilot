@@ -1,0 +1,2 @@
+career_id,slsco_code,metric_type,value,unit,currency,geography,period_start,period_end,sample_size,coverage,methodology,confidence
+software-engineer,2512,MEDIAN_SALARY,130000,CURRENCY_ANNUAL,USD,US,2026-01-01,2026-06-30,500,NATIONAL,FOREIGN_SOURCE,MEDIUM

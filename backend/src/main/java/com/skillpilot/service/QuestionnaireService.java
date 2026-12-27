@@ -26,7 +26,6 @@ public class QuestionnaireService {
     private final QuestionRepository questionRepository;
     private final QuestionOptionRepository questionOptionRepository;
     private final QuestionSkillMappingRepository questionSkillMappingRepository;
-    private final CareerSkillRequirementRepository requirementRepository;
     private final SkillRepository skillRepository;
     private final UserQuestionAnswerRepository userQuestionAnswerRepository;
     private final UserRepository userRepository;
@@ -39,42 +38,6 @@ public class QuestionnaireService {
         return questionRepository.findByIsActiveTrueOrderByDisplayOrderAsc().stream()
                 .map(questionnaireMapper::toQuestionResponse)
                 .collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true)
-    public List<QuestionResponse> getQuestionnaireForCareer(String careerId) {
-        if (careerId == null || careerId.isBlank()) {
-            return getActiveQuestionnaire();
-        }
-
-        List<Question> activeQuestions = questionRepository.findByIsActiveTrueOrderByDisplayOrderAsc();
-        List<QuestionResponse> relevant = new ArrayList<>();
-
-        for (Question q : activeQuestions) {
-            boolean matchesCareer = false;
-            if (q.getOptions() != null) {
-                for (QuestionOption opt : q.getOptions()) {
-                    if (opt.getAssociatedSkills() != null) {
-                        for (QuestionSkillMapping mapping : opt.getAssociatedSkills()) {
-                            String mappedSkillId = mapping.getSkill() != null ? mapping.getSkill().getId() : "";
-                            if (requirementRepository.findByCareerIdAndSkillId(careerId, mappedSkillId).isPresent()) {
-                                matchesCareer = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (matchesCareer) break;
-                }
-            }
-            if (matchesCareer) {
-                relevant.add(questionnaireMapper.toQuestionResponse(q));
-            }
-        }
-
-        if (relevant.isEmpty()) {
-            return getActiveQuestionnaire();
-        }
-        return relevant;
     }
 
     @Transactional(readOnly = true)
@@ -117,9 +80,19 @@ public class QuestionnaireService {
                 throw new BadRequestException("Selected options required for question: " + item.getQuestionId());
             }
 
+            Set<String> uniqueOptionIds = new LinkedHashSet<>(item.getSelectedOptionIds());
+            if (uniqueOptionIds.size() != item.getSelectedOptionIds().size()) {
+                throw new BadRequestException("Duplicate option IDs submitted for question: " + item.getQuestionId());
+            }
+
+            if ((question.getType() == QuestionType.SINGLE || question.getType() == QuestionType.SCALE)
+                    && uniqueOptionIds.size() > 1) {
+                throw new BadRequestException("Question " + item.getQuestionId() + " accepts only a single selected option (type=" + question.getType().getValue() + ").");
+            }
+
             List<String> optionTexts = new ArrayList<>();
 
-            for (String optionId : item.getSelectedOptionIds()) {
+            for (String optionId : uniqueOptionIds) {
                 QuestionOption option = questionOptionRepository.findById(optionId)
                         .orElseThrow(() -> new ResourceNotFoundException("QuestionOption", "id", optionId));
 
@@ -147,6 +120,8 @@ public class QuestionnaireService {
                             .build());
 
             answer.setSelectedOptionIds(jsonOptionIds);
+            answer.setSource(com.skillpilot.entity.EvidenceSource.QUESTIONNAIRE);
+            answer.setConfidence(com.skillpilot.entity.EvidenceConfidence.HIGH);
             UserQuestionAnswer saved = userQuestionAnswerRepository.save(answer);
 
             responses.add(UserQuestionAnswerResponse.builder()
@@ -163,6 +138,19 @@ public class QuestionnaireService {
         userRepository.save(user);
 
         return responses;
+    }
+
+
+    @Transactional
+    public void resetUserAnswers(String userId) {
+        if (!userRepository.existsById(userId)) {
+            throw new ResourceNotFoundException("User", "id", userId);
+        }
+        userQuestionAnswerRepository.deleteByUserId(userId);
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+        user.setCompletionPercentage(completionCalculatorService.calculateCompletionPercentage(user));
+        userRepository.save(user);
     }
 
     @Transactional(readOnly = true)

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
-import { Compass, CheckCircle2, ArrowRight, Lock, Mail, User, BookOpen, KeyRound, AlertCircle, Eye, EyeOff, RotateCw, Clock, ShieldCheck } from 'lucide-react';
+import { authApi } from '../api';
+import { Compass, CheckCircle2, ArrowRight, Lock, Mail, User, KeyRound, AlertCircle, Eye, EyeOff, RotateCw, Clock, ShieldCheck } from 'lucide-react';
 
 export const RegistrationPage: React.FC = () => {
   const { navigateTo, setUserRole, userProfile, showToast, loginWithAuthData } = useApp();
@@ -8,9 +9,7 @@ export const RegistrationPage: React.FC = () => {
   const [formData, setFormData] = useState({
     name: userProfile.name || '',
     email: userProfile.email || '',
-    password: '',
-    education: userProfile.education || 'Computer Science Senior',
-    targetFocus: userProfile.targetFocus || 'Artificial Intelligence'
+    password: ''
   });
 
   const [showPassword, setShowPassword] = useState(false);
@@ -46,38 +45,24 @@ export const RegistrationPage: React.FC = () => {
     }
 
     try {
-      const res = await fetch('/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: formData.name,
-          email: formData.email,
-          password: formData.password,
-          education: formData.education,
-          targetFocus: formData.targetFocus
-        })
+      const data = await authApi.register({
+        name: formData.name,
+        email: formData.email,
+        password: formData.password
       });
 
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => null);
-        showToast(errorData?.message || 'Registration failed', 'error');
-        return;
-      }
-
-      const data = await res.json();
       if (data.requiresVerification) {
         setRegisteredEmail(formData.email.trim().toLowerCase());
         setIsVerifying(true);
         setResendCooldown(60);
         showToast('Account created! A 6-digit verification code has been dispatched to your email.', 'info');
       } else {
-        // Fallback for immediate token issue if verification is bypassed
-        loginWithAuthData(data.token, data.userProfile, data.userRole || 'student', 'profile');
+        loginWithAuthData(data.token, data.userProfile!, data.userRole || 'student', 'profile');
         setIsSuccess(true);
         showToast('Account created successfully!', 'success');
       }
     } catch (err) {
-      showToast('Unable to connect to registration service', 'error');
+      showToast(err instanceof Error ? err.message : 'Registration failed', 'error');
     }
   };
 
@@ -93,27 +78,17 @@ export const RegistrationPage: React.FC = () => {
     setIsSubmittingVerification(true);
 
     try {
-      const res = await fetch('/api/auth/verify-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: registeredEmail,
-          verificationCode: verificationCode.trim()
-        })
+      const data = await authApi.verifyEmail({
+        email: registeredEmail,
+        verificationCode: verificationCode.trim()
       });
 
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        setVerificationError(data?.message || 'Invalid or expired verification code.');
-        return;
-      }
-
-      loginWithAuthData(data.token, data.userProfile, data.userRole || 'student', 'profile');
+      loginWithAuthData(data.token, data.userProfile!, data.userRole || 'student', 'profile');
       setIsVerifying(false);
       setIsSuccess(true);
       showToast('Account email verified successfully! Welcome to SkillPilot.', 'success');
     } catch (err) {
-      setVerificationError('Unable to connect to verification service. Please try again.');
+      setVerificationError(err instanceof Error ? err.message : 'Invalid or expired verification code.');
     } finally {
       setIsSubmittingVerification(false);
     }
@@ -126,22 +101,17 @@ export const RegistrationPage: React.FC = () => {
     setVerificationSuccessMessage(null);
 
     try {
-      const res = await fetch('/api/auth/resend-verification', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: registeredEmail })
-      });
-
-      const data = await res.json().catch(() => null);
+      const data = await authApi.resendVerification(registeredEmail);
       setResendCooldown(60);
       setVerificationSuccessMessage(data?.message || 'A new verification code has been dispatched to your email.');
       showToast('New verification code sent.', 'info');
     } catch (err) {
-      setVerificationError('Unable to dispatch verification email. Please try again later.');
+      setVerificationError(err instanceof Error ? err.message : 'Unable to dispatch verification email. Please try again later.');
     } finally {
       setIsResending(false);
     }
   };
+
 
   if (isSuccess) {
     return (
@@ -278,7 +248,7 @@ export const RegistrationPage: React.FC = () => {
           </li>
           <li className="flex items-start gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <span>Calculated milestone roadmaps for 6-12 month execution.</span>
+            <span>Calculated 3, 6, or 12-month roadmaps built from your skill gaps.</span>
           </li>
           <li className="flex items-start gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
@@ -301,7 +271,7 @@ export const RegistrationPage: React.FC = () => {
       <div className="md:col-span-7 bg-white p-8 rounded-3xl border border-slate-200/90 shadow-md">
         <div className="mb-6 space-y-1 text-left">
           <h2 className="text-xl font-bold text-slate-950">Create Student Account</h2>
-          <p className="text-xs text-slate-500">Fill in your baseline details to start your career assessment.</p>
+          <p className="text-xs text-slate-500">Create your account first. Education, experience, skills, and career goals are collected during onboarding so you do not have to enter them twice.</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-left">
@@ -334,38 +304,6 @@ export const RegistrationPage: React.FC = () => {
                 placeholder="alex.rivera@university.edu"
                 className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
-            </div>
-          </div>
-
-          {/* Education & Target Focus */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Current Degree / Level</label>
-              <div className="relative">
-                <BookOpen className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  value={formData.education}
-                  onChange={e => setFormData({ ...formData, education: e.target.value })}
-                  placeholder="e.g. Senior CS Major"
-                  className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Target Focus Domain</label>
-              <select
-                value={formData.targetFocus}
-                onChange={e => setFormData({ ...formData, targetFocus: e.target.value })}
-                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="Artificial Intelligence">Artificial Intelligence / ML</option>
-                <option value="Cloud Architecture">Cloud & Infrastructure</option>
-                <option value="Full Stack Web">Full Stack Engineering</option>
-                <option value="Data Analytics">Data Science & Analytics</option>
-                <option value="Cybersecurity">Cybersecurity & Risk</option>
-              </select>
             </div>
           </div>
 

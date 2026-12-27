@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { 
   HelpCircle, 
@@ -10,52 +10,158 @@ import {
   Bookmark
 } from 'lucide-react';
 
-export const QuestionnairePage: React.FC = () => {
-  const { questionnaire, questionnaireAnswers, saveQuestionAnswer, resetQuestionnaire, navigateTo, showToast } = useApp();
+import { discoveryApi } from '../api';
+import { QuestionItem } from '../types';
 
+export interface QuestionnairePageProps {
+  onComplete?: () => void;
+  onBackToPreviousStep?: () => void;
+  isEmbeddedInDiscovery?: boolean;
+}
+
+export const QuestionnairePage: React.FC<QuestionnairePageProps> = ({
+  onComplete,
+  onBackToPreviousStep,
+  isEmbeddedInDiscovery = false
+}) => {
+  const { navigateTo, userRole, token, showToast } = useApp();
+
+  const [questionnaire, setQuestionnaire] = useState<QuestionItem[]>([]);
+  const [questionnaireAnswers, setQuestionnaireAnswers] = useState<Record<string, string | string[]>>({});
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [currentStep, setCurrentStep] = useState(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Load questions and existing answers from API
+  useEffect(() => {
+    let isMounted = true;
+    async function loadData() {
+      setIsLoading(true);
+      try {
+        const questions = await discoveryApi.getQuestions();
+        if (!isMounted) return;
+        setQuestionnaire(Array.isArray(questions) ? questions : []);
+
+        if (userRole !== 'guest' && token) {
+          try {
+            const userAnswers = await discoveryApi.getUserAnswers();
+            if (isMounted && Array.isArray(userAnswers)) {
+              const answersMap: Record<string, string | string[]> = {};
+              userAnswers.forEach(ans => {
+                const optIds = Array.isArray(ans.selectedOptionIds) ? ans.selectedOptionIds : [];
+                if (optIds.length > 0) {
+                  answersMap[ans.questionId] = optIds.length === 1 ? optIds[0] : optIds;
+                }
+              });
+              setQuestionnaireAnswers(answersMap);
+            }
+          } catch {
+            // Ignore answer restoration failure
+          }
+        }
+      } catch (err) {
+        console.warn('Failed to load questionnaire:', err);
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    }
+    loadData();
+    return () => { isMounted = false; };
+  }, [userRole, token]);
 
   const totalSteps = questionnaire.length;
   const currentQuestion = questionnaire[currentStep];
 
   const currentAnswer = questionnaireAnswers[currentQuestion?.id] || (currentQuestion?.type === 'multiple' ? [] : '');
 
-  const progressPercentage = Math.round(((currentStep + 1) / totalSteps) * 100);
+  const progressPercentage = totalSteps > 0 ? Math.round(((currentStep + 1) / totalSteps) * 100) : 0;
 
   const handleSingleSelect = (optionId: string) => {
-    saveQuestionAnswer(currentQuestion.id, optionId);
+    setQuestionnaireAnswers(prev => ({ ...prev, [currentQuestion.id]: optionId }));
   };
 
   const handleMultipleToggle = (optionId: string) => {
     const list = Array.isArray(currentAnswer) ? [...currentAnswer] : [];
     if (list.includes(optionId)) {
-      saveQuestionAnswer(currentQuestion.id, list.filter(id => id !== optionId));
+      setQuestionnaireAnswers(prev => ({ ...prev, [currentQuestion.id]: list.filter(id => id !== optionId) }));
     } else {
-      saveQuestionAnswer(currentQuestion.id, [...list, optionId]);
+      setQuestionnaireAnswers(prev => ({ ...prev, [currentQuestion.id]: [...list, optionId] }));
     }
   };
 
-  const handleNext = () => {
+  const resetQuestionnaire = async () => {
+    if (userRole === 'guest' || !token) {
+      setQuestionnaireAnswers({});
+      showToast('Assessment draft cleared.', 'success');
+      return;
+    }
+    try {
+      await discoveryApi.resetAnswers();
+      setQuestionnaireAnswers({});
+      showToast('Assessment reset. Complete it again to refresh career analysis.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'The assessment could not be reset.', 'error');
+    }
+  };
+
+  const handleNext = async () => {
+    const answer = questionnaireAnswers[currentQuestion.id];
+    const answered = Array.isArray(answer) ? answer.length > 0 : Boolean(answer);
+    if (!answered) return;
+
     if (currentStep < totalSteps - 1) {
       setCurrentStep(prev => prev + 1);
-    } else {
-      showToast('Questionnaire completed! Recalculating career matches.', 'success');
-      navigateTo('results');
+      return;
+    }
+
+    if (userRole === 'guest' || !token) {
+      showToast('Please sign in before submitting your assessment.', 'warning');
+      return;
+    }
+
+    const answersPayload = Object.entries(questionnaireAnswers)
+      .map(([questionId, ans]) => ({
+        questionId,
+        selectedOptionIds: Array.isArray(ans) ? ans : [ans]
+      }))
+      .filter(item => item.selectedOptionIds.length > 0 && item.selectedOptionIds.every(Boolean));
+
+    if (answersPayload.length !== questionnaire.length) {
+      showToast(`Please answer all ${questionnaire.length} assessment questions before calculating matches.`, 'warning');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await discoveryApi.submitAnswers(answersPayload);
+      showToast('Assessment submitted. Your career matches have been recalculated.', 'success');
+      if (onComplete) {
+        onComplete();
+      } else {
+        navigateTo('results');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Assessment submission failed.', 'error');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleBack = () => {
     if (currentStep > 0) {
       setCurrentStep(prev => prev - 1);
+    } else if (currentStep === 0 && onBackToPreviousStep) {
+      onBackToPreviousStep();
     }
   };
+
 
   if (!questionnaire || questionnaire.length === 0 || !currentQuestion) {
     return (
       <div className="max-w-2xl mx-auto my-12 p-8 bg-white rounded-3xl border border-slate-200 text-center space-y-4 shadow-md">
         <HelpCircle className="w-12 h-12 text-slate-400 mx-auto" />
-        <h2 className="text-xl font-bold text-slate-900">Questionnaire Synchronizing</h2>
-        <p className="text-xs text-slate-500">Loading career-specific questions for your selected target career.</p>
+        <h2 className="text-xl font-bold text-slate-900">Assessment unavailable</h2>
+        <p className="text-xs text-slate-500">There are no active assessment questions available right now. Please try again later.</p>
         <button
           onClick={() => navigateTo('results')}
           className="px-5 py-2.5 bg-blue-600 text-white font-bold text-xs rounded-xl cursor-pointer"
@@ -74,10 +180,10 @@ export const QuestionnairePage: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-100">
-                Discovery Wizard
+                {isEmbeddedInDiscovery ? 'Discovery Step 5 of 5' : 'Discovery Wizard'}
               </span>
               <span className="text-xs text-slate-500 font-medium">
-                Step {currentStep + 1} of {totalSteps}
+                {isEmbeddedInDiscovery ? `Assessment Q${currentStep + 1} of ${totalSteps}` : `Step ${currentStep + 1} of ${totalSteps}`}
               </span>
             </div>
             <h1 className="text-xl font-bold text-slate-950 mt-1">Career Intelligence Questionnaire</h1>
@@ -92,9 +198,9 @@ export const QuestionnairePage: React.FC = () => {
             </button>
             <span
               className="px-3 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold rounded-xl flex items-center gap-1"
-              title="Each answer is saved to the backend automatically on selection"
+              title="Answers are kept as a draft until you submit the assessment"
             >
-              <Bookmark className="w-3.5 h-3.5 text-emerald-600" /> Auto-Saved
+              <Bookmark className="w-3.5 h-3.5 text-emerald-600" /> Draft Saved
             </span>
           </div>
         </div>
@@ -183,21 +289,22 @@ export const QuestionnairePage: React.FC = () => {
         <div className="pt-6 border-t border-slate-100 flex items-center justify-between gap-4">
           <button
             onClick={handleBack}
-            disabled={currentStep === 0}
+            disabled={currentStep === 0 && !onBackToPreviousStep}
             className={`px-4 py-2.5 rounded-xl font-semibold text-xs flex items-center gap-2 transition-colors ${
-              currentStep === 0
+              currentStep === 0 && !onBackToPreviousStep
                 ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400'
-                : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer'
             }`}
           >
-            <ArrowLeft className="w-4 h-4" /> Previous
+            <ArrowLeft className="w-4 h-4" /> {currentStep === 0 && isEmbeddedInDiscovery ? 'Back to Skills' : 'Previous'}
           </button>
 
           <button
             onClick={handleNext}
-            className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-2"
+            disabled={isSubmitting || !(Array.isArray(currentAnswer) ? currentAnswer.length > 0 : Boolean(currentAnswer))}
+            className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <span>{currentStep === totalSteps - 1 ? 'Calculate Matches' : 'Next Question'}</span>
+            <span>{isSubmitting ? 'Calculating…' : currentStep === totalSteps - 1 ? 'Calculate Matches' : 'Next Question'}</span>
             {currentStep === totalSteps - 1 ? <BarChart2 className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
           </button>
         </div>

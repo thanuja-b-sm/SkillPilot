@@ -8,6 +8,7 @@ import com.skillpilot.entity.Skill;
 import com.skillpilot.entity.Question;
 import com.skillpilot.entity.SystemConfig;
 import com.skillpilot.repository.*;
+import com.skillpilot.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +32,7 @@ public class SystemConfigService {
     private final RoadmapRepository roadmapRepository;
     private final AIGenerationLogRepository aiGenerationLogRepository;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public SystemConfigResponse getCurrentConfig() {
         SystemConfig config = getOrCreateActiveConfig();
         return toResponse(config);
@@ -52,6 +53,15 @@ public class SystemConfigService {
         }
         if (req.getMinimumMatchThreshold() != null) {
             config.setMinimumMatchThreshold(req.getMinimumMatchThreshold());
+        }
+
+        if (config.getTechnicalWeight() == null || config.getQuestionnaireWeight() == null) {
+            throw new BadRequestException("Both career scoring weights must be configured.");
+        }
+        BigDecimal weightSum = config.getTechnicalWeight().add(config.getQuestionnaireWeight());
+        BigDecimal one = BigDecimal.ONE;
+        if (weightSum.subtract(one).abs().compareTo(new BigDecimal("0.001")) > 0) {
+            throw new BadRequestException("Technical and questionnaire weights must add up to 100%.");
         }
 
         SystemConfig saved = systemConfigRepository.save(config);
@@ -135,7 +145,9 @@ public class SystemConfigService {
         stats.put("totalUsers", userRepository.count());
         stats.put("totalRoadmaps", roadmapRepository.count());
         stats.put("totalAiLogs", aiGenerationLogRepository.count());
-        stats.put("scoringVersion", "v2.4");
+        stats.put("scoringVersion", "Deterministic Algorithm v5.0");
+        stats.put("algorithmVersion", "Deterministic Algorithm v5.0");
+        stats.put("matchingConfigVersion", "config-v5.0");
         return stats;
     }
 
@@ -143,10 +155,10 @@ public class SystemConfigService {
         return systemConfigRepository.findFirstByIsActiveTrueOrderByCreatedAtDesc()
                 .orElseGet(() -> systemConfigRepository.save(SystemConfig.builder()
                         .id(UUID.randomUUID().toString())
-                        .technicalWeight(new BigDecimal("0.500"))
+                        .technicalWeight(new BigDecimal("0.650"))
                         .questionnaireWeight(new BigDecimal("0.350"))
                         .essentialSkillPenalty(new BigDecimal("0.150"))
-                        .minimumMatchThreshold(45)
+                        .minimumMatchThreshold(55)
                         .isActive(true)
                         .build()));
     }

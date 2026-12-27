@@ -5,7 +5,6 @@ import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,13 +41,15 @@ public class User {
     @Builder.Default
     private Boolean isVerified = true;
 
-    @Column(length = 150)
+    @Column(name = "is_active", nullable = false)
     @Builder.Default
-    private String title = "Student Profile";
+    private Boolean isActive = true;
+
+    @Column(length = 150)
+    private String title;
 
     @Column(length = 200)
-    @Builder.Default
-    private String education = "";
+    private String education;
 
     @Column(name = "institution_name", length = 150)
     private String institutionName;
@@ -64,6 +65,21 @@ public class User {
 
     @Column(name = "education_status", length = 50)
     private String educationStatus;
+
+    @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR)
+    @Column(name = "education_source", length = 32)
+    @Builder.Default
+    private EvidenceSource educationSource = EvidenceSource.USER_PROVIDED;
+
+    @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR)
+    @Column(name = "education_confidence", length = 16)
+    @Builder.Default
+    private EvidenceConfidence educationConfidence = EvidenceConfidence.MEDIUM;
+
+    @Column(name = "education_verified_at")
+    private LocalDateTime educationVerifiedAt;
 
     @Column(name = "experience_years", nullable = false)
     @Builder.Default
@@ -82,19 +98,26 @@ public class User {
     @Builder.Default
     private Integer relevantExperienceYears = 0;
 
-    @Column(length = 100)
+    @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR)
+    @Column(name = "experience_source", length = 32)
     @Builder.Default
-    private String location = "";
+    private EvidenceSource experienceSource = EvidenceSource.USER_PROVIDED;
+
+    @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR)
+    @Column(name = "experience_confidence", length = 16)
+    @Builder.Default
+    private EvidenceConfidence experienceConfidence = EvidenceConfidence.MEDIUM;
+
+    @Column(name = "experience_verified_at")
+    private LocalDateTime experienceVerifiedAt;
+
+    @Column(length = 100)
+    private String location;
 
     @Column(length = 100)
     private String country;
-
-    @Column(name = "date_of_birth")
-    private LocalDate dateOfBirth;
-
-    @Column(name = "target_focus", length = 150)
-    @Builder.Default
-    private String targetFocus = "";
 
     @Column(name = "preferred_work_mode", length = 50)
     private String preferredWorkMode;
@@ -106,25 +129,25 @@ public class User {
     private String careerGoal;
 
     @Column(name = "weekly_hours_available")
-    @Builder.Default
-    private Integer weeklyHoursAvailable = 10;
+    private Integer weeklyHoursAvailable;
 
     @Column(name = "preferred_learning_pace", length = 50)
-    @Builder.Default
-    private String preferredLearningPace = "Steady";
+    private String preferredLearningPace;
 
     @Column(name = "preferred_roadmap_duration")
+    private Integer preferredRoadmapDuration;
+
+    @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR)
+    @Column(name = "work_preferences_source", length = 32)
     @Builder.Default
-    private Integer preferredRoadmapDuration = 6;
+    private EvidenceSource workPreferencesSource = EvidenceSource.USER_PROVIDED;
 
-    @Column(columnDefinition = "TEXT")
-    private String bio;
-
-    @Column(columnDefinition = "TEXT")
-    private String certifications;
-
-    @Column(name = "portfolio_url", length = 255)
-    private String portfolioUrl;
+    @Enumerated(EnumType.STRING)
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARCHAR)
+    @Column(name = "work_preferences_confidence", length = 16)
+    @Builder.Default
+    private EvidenceConfidence workPreferencesConfidence = EvidenceConfidence.HIGH;
 
     @Column(name = "career_interests", columnDefinition = "TEXT")
     private String careerInterests;

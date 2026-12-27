@@ -1,246 +1,227 @@
 package com.skillpilot.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.skillpilot.entity.*;
+import com.skillpilot.repository.CareerEducationProfileRepository;
+import com.skillpilot.repository.CareerOrientationProfileRepository;
+import com.skillpilot.repository.CareerTransferableRoleRepository;
 import com.skillpilot.repository.SystemConfigRepository;
+import com.skillpilot.service.matching.CareerMatchingEngineV5;
+import com.skillpilot.service.matching.CareerMatchingProfile;
+import com.skillpilot.service.matching.SkillFitCalculator;
+import com.skillpilot.service.matching.UserCareerEvidence;
+import lombok.Builder;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
+/**
+ * SkillPilot Career Scoring Engine.
+ *
+ * Authoritative v5 compatibility adapter.
+ * Delegates all matching calculations to CareerMatchingEngineV5.
+ */
 @Component
+@RequiredArgsConstructor
 public class CareerScoringEngine {
 
-    private final ObjectMapper objectMapper;
+    public static final String ALGORITHM_VERSION = CareerMatchingEngineV5.ALGORITHM_VERSION;
+
+    public static final double DEFAULT_SKILL_WEIGHT = CareerMatchingEngineV5.WEIGHT_SKILL;
+    public static final double DEFAULT_INTEREST_WEIGHT = CareerMatchingEngineV5.WEIGHT_INTEREST;
+    public static final double DEFAULT_ASSESSMENT_WEIGHT = CareerMatchingEngineV5.WEIGHT_ORIENTATION;
+    public static final double DEFAULT_EXPERIENCE_WEIGHT = CareerMatchingEngineV5.WEIGHT_EXPERIENCE;
+    public static final double DEFAULT_EDUCATION_WEIGHT = CareerMatchingEngineV5.WEIGHT_EDUCATION;
+
+    public static final double ESSENTIAL_SKILL_MULTIPLIER = SkillFitCalculator.ESSENTIAL_SKILL_MULTIPLIER;
+
+    public static final int THRESHOLD_STRONG_FIT = CareerMatchingEngineV5.THRESHOLD_STRONG_FIT;
+    public static final int THRESHOLD_GOOD_FIT = CareerMatchingEngineV5.THRESHOLD_GOOD_FIT;
+    public static final int THRESHOLD_POSSIBLE_FIT = CareerMatchingEngineV5.THRESHOLD_POSSIBLE_FIT;
+
+    private final CareerMatchingEngineV5 careerMatchingEngineV5;
+    private final CareerOrientationProfileRepository careerOrientationProfileRepository;
+    private final CareerEducationProfileRepository careerEducationProfileRepository;
+    private final CareerTransferableRoleRepository careerTransferableRoleRepository;
+    private final CareerEvidenceService careerEvidenceService;
     private final SystemConfigRepository systemConfigRepository;
 
-    @Autowired
-    public CareerScoringEngine(ObjectMapper objectMapper, SystemConfigRepository systemConfigRepository) {
-        this.objectMapper = objectMapper;
-        this.systemConfigRepository = systemConfigRepository;
-    }
-
-    public CareerScoringEngine(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
-        this.systemConfigRepository = null;
-    }
-
-    public CalculationResult calculateMatch(
+    public CareerFitResult calculateMatch(
             Career career,
             Map<String, Integer> userSkillMap,
             List<UserQuestionAnswer> answers
     ) {
-        double techScale = 75.0;
-        double questCap = 23.0;
-        int minScore = 45;
+        return calculateMatch(career, userSkillMap, Collections.emptySet(), null, answers, null, getCurrentSystemConfig());
+    }
 
-        SystemConfig config = null;
-        if (systemConfigRepository != null) {
-            try {
-                config = systemConfigRepository.findFirstByIsActiveTrueOrderByCreatedAtDesc().orElse(null);
-                if (config != null) {
-                    if (config.getTechnicalWeight() != null) {
-                        techScale = config.getTechnicalWeight().doubleValue() * 150.0;
-                    }
-                    if (config.getQuestionnaireWeight() != null) {
-                        questCap = config.getQuestionnaireWeight().doubleValue() * 65.714;
-                    }
-                    if (config.getMinimumMatchThreshold() != null) {
-                        minScore = config.getMinimumMatchThreshold();
-                    }
-                }
-            } catch (Exception ignored) {}
+    public CareerFitResult calculateMatch(
+            Career career,
+            Map<String, Integer> userSkillMap,
+            List<UserQuestionAnswer> answers,
+            SystemConfig config
+    ) {
+        return calculateMatch(career, userSkillMap, Collections.emptySet(), null, answers, null, config);
+    }
+
+    public CareerFitResult calculateMatch(
+            Career career,
+            Map<String, Integer> userSkillMap,
+            Set<String> userInterestDomains,
+            CareerPreference careerPreference,
+            List<UserQuestionAnswer> answers,
+            User user,
+            SystemConfig config
+    ) {
+        Objects.requireNonNull(career, "Career cannot be null");
+        String careerId = career.getId();
+
+        // Load metadata profiles for this career
+        List<CareerOrientationProfile> orientationProfiles = careerOrientationProfileRepository != null && careerId != null
+                ? careerOrientationProfileRepository.findByCareerId(careerId)
+                : Collections.emptyList();
+
+        List<CareerEducationProfile> educationProfiles = careerEducationProfileRepository != null && careerId != null
+                ? careerEducationProfileRepository.findByCareerId(careerId)
+                : Collections.emptyList();
+
+        List<CareerTransferableRole> transferableRoles = careerTransferableRoleRepository != null && careerId != null
+                ? careerTransferableRoleRepository.findByCareerId(careerId)
+                : Collections.emptyList();
+
+        CareerMatchingProfile profile = CareerMatchingProfile.builder()
+                .career(career)
+                .orientationProfiles(orientationProfiles != null ? orientationProfiles : Collections.emptyList())
+                .educationProfiles(educationProfiles != null ? educationProfiles : Collections.emptyList())
+                .transferableRoles(transferableRoles != null ? transferableRoles : Collections.emptyList())
+                .build();
+
+        // Orientation scores from canonical evidence service
+        Map<String, Double> orientationScores = careerEvidenceService != null && answers != null
+                ? careerEvidenceService.computeOrientationScores(answers)
+                : Collections.emptyMap();
+
+        Map<String, CareerPreference> prefMap = new HashMap<>();
+        if (careerPreference != null && careerId != null) {
+            prefMap.put(careerId, careerPreference);
         }
 
-        double essentialWeightMultiplier = 2.0;
-        if (config != null && config.getEssentialSkillPenalty() != null) {
-            essentialWeightMultiplier = 1.0 + (config.getEssentialSkillPenalty().doubleValue() * 6.666);
-        }
+        UserCareerEvidence evidence = UserCareerEvidence.builder()
+                .user(user)
+                .userSkillMap(userSkillMap != null ? userSkillMap : Collections.emptyMap())
+                .interestDomains(userInterestDomains != null ? userInterestDomains : Collections.emptySet())
+                .careerPreferences(prefMap)
+                .orientationScores(orientationScores)
+                .build();
 
-        double totalRequiredWeight = 0.0;
-        double earnedScore = 0.0;
-        List<String> keyStrengths = new ArrayList<>();
-        List<String> keyGaps = new ArrayList<>();
+        CareerMatchingEngineV5.CareerFitResultV5 v5 = careerMatchingEngineV5.matchCareer(profile, evidence);
 
-        if (career.getRequiredSkills() != null) {
-            for (CareerSkillRequirement req : career.getRequiredSkills()) {
-                double weight = Boolean.TRUE.equals(req.getIsEssential()) ? essentialWeightMultiplier : 1.0;
-                int reqLevel = req.getRequiredLevel() != null ? req.getRequiredLevel() : 1;
-                totalRequiredWeight += reqLevel * weight;
-
-                String skillId = req.getSkill() != null ? req.getSkill().getId() : "";
-                String skillName = req.getSkill() != null ? req.getSkill().getName() : skillId;
-
-                int userLevel = userSkillMap.getOrDefault(skillId, 0);
-
-                double scoreForSkill = Math.min(userLevel, reqLevel) * weight;
-                earnedScore += scoreForSkill;
-
-                if (userLevel >= reqLevel) {
-                    keyStrengths.add(skillName + " (Level " + userLevel + "/" + reqLevel + ")");
-                } else {
-                    int gap = reqLevel - userLevel;
-                    keyGaps.add(skillName + " (Needs +" + gap + " level increase)");
-                }
-            }
-        }
-
-        double skillMatchRatio = totalRequiredWeight > 0.0 ? (earnedScore / totalRequiredWeight) : 0.0;
-        int readinessScore = (int) Math.round(skillMatchRatio * 100.0);
-        if (readinessScore < 0) readinessScore = 0;
-        if (readinessScore > 100) readinessScore = 100;
-
-        // ANOM-03: Normalized questionnaire contribution proportional to relevant questions answered
-        double questionnaireBonus = 0.0;
-        if (answers != null && career.getRequiredSkills() != null && !career.getRequiredSkills().isEmpty()) {
-            Set<String> careerSkillIds = career.getRequiredSkills().stream()
-                    .map(r -> r.getSkill() != null ? r.getSkill().getId() : "")
-                    .filter(id -> !id.isBlank())
-                    .collect(Collectors.toSet());
-
-            int relevantQuestionsCount = 0;
-            double totalEarnedQuestionnaireScore = 0.0;
-
-            for (UserQuestionAnswer uqa : answers) {
-                Question question = uqa.getQuestion();
-                if (question == null || question.getOptions() == null || question.getOptions().isEmpty()) {
-                    continue;
-                }
-
-                // A question is relevant if at least one option maps to a skill required by this career
-                boolean isQuestionRelevantToCareer = false;
-                for (QuestionOption opt : question.getOptions()) {
-                    if (opt.getAssociatedSkills() != null) {
-                        for (QuestionSkillMapping mapping : opt.getAssociatedSkills()) {
-                            String mappedSkillId = mapping.getSkill() != null ? mapping.getSkill().getId() : "";
-                            if (careerSkillIds.contains(mappedSkillId)) {
-                                isQuestionRelevantToCareer = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (isQuestionRelevantToCareer) break;
-                }
-
-                if (!isQuestionRelevantToCareer) {
-                    continue;
-                }
-
-                relevantQuestionsCount++;
-
-                if (uqa.getSelectedOptionIds() == null || uqa.getSelectedOptionIds().isBlank()) {
-                    continue;
-                }
-
-                List<String> selectedOptionIds;
-                try {
-                    selectedOptionIds = objectMapper.readValue(uqa.getSelectedOptionIds(), new TypeReference<List<String>>() {});
-                } catch (Exception e) {
-                    selectedOptionIds = Collections.emptyList();
-                }
-
-                double maxOptionWeightForQuestion = 0.0;
-                for (QuestionOption opt : question.getOptions()) {
-                    if (selectedOptionIds.contains(opt.getId()) && opt.getAssociatedSkills() != null) {
-                        for (QuestionSkillMapping mapping : opt.getAssociatedSkills()) {
-                            String mappedSkillId = mapping.getSkill() != null ? mapping.getSkill().getId() : "";
-                            if (careerSkillIds.contains(mappedSkillId)) {
-                                double w = mapping.getWeight() != null ? mapping.getWeight() : 1.0;
-                                if (w > maxOptionWeightForQuestion) {
-                                    maxOptionWeightForQuestion = w;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                totalEarnedQuestionnaireScore += (maxOptionWeightForQuestion / 5.0);
-            }
-
-            if (relevantQuestionsCount > 0) {
-                techScale = (config != null && config.getTechnicalWeight() != null)
-                        ? config.getTechnicalWeight().doubleValue() * 150.0 : 75.0;
-                questCap = (config != null && config.getQuestionnaireWeight() != null)
-                        ? config.getQuestionnaireWeight().doubleValue() * 71.42857 : 25.0;
-
-                double questionnaireNormalizedRatio = totalEarnedQuestionnaireScore / relevantQuestionsCount;
-                questionnaireBonus = questionnaireNormalizedRatio * questCap;
-            }
-        }
-
-        int rawPercentage;
-        if (answers != null && !answers.isEmpty() && questionnaireBonus > 0) {
-            rawPercentage = (int) Math.round((skillMatchRatio * techScale) + questionnaireBonus);
-        } else {
-            // Skill-only evaluation when no relevant questionnaire answers exist
-            rawPercentage = (int) Math.round(skillMatchRatio * 100.0);
-        }
-        
-        // ANOM-01: Remove artificial minScore flatline from calculated matchScore.
-        if (rawPercentage < 0) {
-            rawPercentage = 0;
-        }
-
-        // ANOM-02: Allow true 100% match for perfect candidates.
-        if (rawPercentage > 100) {
-            rawPercentage = 100;
-        }
-
-        boolean isRecommended = (rawPercentage >= minScore);
-
-        String confidenceLevel = "Low";
-        if (rawPercentage >= 85) {
-            confidenceLevel = "High";
-        } else if (rawPercentage >= 70) {
-            confidenceLevel = "Medium";
-        } else if (rawPercentage >= minScore) {
-            confidenceLevel = "Moderate";
-        }
-
-        String fitReason;
-        if (rawPercentage >= 80) {
-            String strengthsText = !keyStrengths.isEmpty()
-                    ? String.join(", ", keyStrengths.subList(0, Math.min(2, keyStrengths.size())))
-                    : "core skill requirements";
-            fitReason = "System calculated a " + rawPercentage + "% match due to strong proficiency in " + strengthsText + ".";
-        } else {
-            String gapsText = !keyGaps.isEmpty()
-                    ? String.join(", ", keyGaps.subList(0, Math.min(2, keyGaps.size())))
-                    : "key skills";
-            fitReason = "System calculated a " + rawPercentage + "% match. Developing " + gapsText + " will significantly improve alignment.";
-        }
-
-        return new CalculationResult(
-                rawPercentage,
-                readinessScore,
-                isRecommended,
-                confidenceLevel,
-                fitReason,
-                "Deterministic Algorithm v2.5",
-                keyStrengths,
-                keyGaps
-        );
+        return CareerFitResult.builder()
+                .careerId(v5.getCareerId())
+                .careerTitle(v5.getCareerTitle())
+                .fitScore(v5.getFitScore())
+                .fitLabel(v5.getFitLabel())
+                .confidence(v5.getConfidence())
+                .confidenceLabel(v5.getConfidenceLabel())
+                .recommendationLevel(v5.getRecommendationLevel())
+                .dimensionScores(v5.getDimensionScores())
+                .dimensionExplanations(v5.getDimensionExplanations())
+                .confidenceReasons(v5.getConfidenceReasons())
+                .strengths(v5.getStrengths())
+                .gaps(v5.getGaps())
+                .evidenceCoverage(v5.getEvidenceCoverage())
+                .skillCoverage(v5.getSkillCoverage())
+                .assessedSkillsCount(v5.getAssessedSkillsCount())
+                .totalRequiredSkillsCount(v5.getTotalRequiredSkillsCount())
+                .algorithmVersion(v5.getAlgorithmVersion())
+                .isExcluded(v5.isExcluded())
+                .userPreference(v5.getUserPreference())
+                .fitReason(v5.getFitReason())
+                .build();
     }
 
     public SystemConfig getCurrentSystemConfig() {
-        if (systemConfigRepository != null) {
-            return systemConfigRepository.findFirstByIsActiveTrueOrderByCreatedAtDesc().orElse(null);
-        }
-        return null;
+        if (systemConfigRepository == null) return null;
+        return systemConfigRepository.findFirstByIsActiveTrueOrderByCreatedAtDesc().orElse(null);
     }
 
-    @lombok.Value
-    public static class CalculationResult {
-        int matchScore;
-        int readinessScore;
-        boolean isRecommended;
-        String confidenceLevel;
-        String fitReason;
-        String systemCalculatedBadge;
-        List<String> keyStrengths;
-        List<String> keyGaps;
+    @Getter
+    @Builder
+    public static class CareerFitResult {
+        protected String careerId;
+        protected String careerTitle;
+        protected int fitScore;
+        protected String fitLabel;
+        protected String confidence;
+        protected String confidenceLabel;
+        protected String recommendationLevel;
+        protected Map<String, Double> dimensionScores;
+        protected Map<String, String> dimensionExplanations;
+        protected List<String> confidenceReasons;
+        protected List<String> strengths;
+        protected List<String> gaps;
+        protected double evidenceCoverage;
+        protected double skillCoverage;
+        protected int assessedSkillsCount;
+        protected int totalRequiredSkillsCount;
+        protected String algorithmVersion;
+        protected boolean isExcluded;
+        protected String userPreference;
+        protected String fitReason;
+
+        public CareerFitResult() {}
+
+        public CareerFitResult(
+                String careerId,
+                String careerTitle,
+                int fitScore,
+                String fitLabel,
+                String confidence,
+                String confidenceLabel,
+                String recommendationLevel,
+                Map<String, Double> dimensionScores,
+                Map<String, String> dimensionExplanations,
+                List<String> confidenceReasons,
+                List<String> strengths,
+                List<String> gaps,
+                double evidenceCoverage,
+                double skillCoverage,
+                int assessedSkillsCount,
+                int totalRequiredSkillsCount,
+                String algorithmVersion,
+                boolean isExcluded,
+                String userPreference,
+                String fitReason
+        ) {
+            this.careerId = careerId;
+            this.careerTitle = careerTitle;
+            this.fitScore = fitScore;
+            this.fitLabel = fitLabel;
+            this.confidence = confidence;
+            this.confidenceLabel = confidenceLabel;
+            this.recommendationLevel = recommendationLevel;
+            this.dimensionScores = dimensionScores;
+            this.dimensionExplanations = dimensionExplanations;
+            this.confidenceReasons = confidenceReasons;
+            this.strengths = strengths;
+            this.gaps = gaps;
+            this.evidenceCoverage = evidenceCoverage;
+            this.skillCoverage = skillCoverage;
+            this.assessedSkillsCount = assessedSkillsCount;
+            this.totalRequiredSkillsCount = totalRequiredSkillsCount;
+            this.algorithmVersion = algorithmVersion;
+            this.isExcluded = isExcluded;
+            this.userPreference = userPreference;
+            this.fitReason = fitReason;
+        }
+
+        // Backward compatibility getters
+        public int getMatchScore() { return fitScore; }
+        public int getReadinessScore() { return (int) Math.round(skillCoverage); }
+        public boolean isRecommended() { return !isExcluded && !"INSUFFICIENT_EVIDENCE".equalsIgnoreCase(recommendationLevel) && fitScore >= THRESHOLD_POSSIBLE_FIT; }
+        public String getConfidenceLevel() { return confidence; }
+        public String getSystemCalculatedBadge() { return algorithmVersion; }
+        public List<String> getKeyStrengths() { return strengths; }
+        public List<String> getKeyGaps() { return gaps; }
     }
 }

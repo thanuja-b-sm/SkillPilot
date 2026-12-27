@@ -25,16 +25,18 @@ public class QuestionnaireController {
         return ResponseEntity.ok(questionnaireService.getActiveQuestionnaire());
     }
 
-    @GetMapping("/career/{careerId}")
-    public ResponseEntity<List<QuestionResponse>> getQuestionnaireForCareer(@PathVariable String careerId) {
-        return ResponseEntity.ok(questionnaireService.getQuestionnaireForCareer(careerId));
-    }
-
     @PostMapping("/answers")
     public ResponseEntity<List<UserQuestionAnswerResponse>> submitAnswers(
             @AuthenticationPrincipal SecurityUser securityUser,
             @Valid @RequestBody QuestionAnswerRequest request) {
         return ResponseEntity.ok(questionnaireService.saveUserAnswers(securityUser.getId(), request));
+    }
+
+    @DeleteMapping("/answers")
+    public ResponseEntity<Void> resetAnswers(
+            @AuthenticationPrincipal SecurityUser securityUser) {
+        questionnaireService.resetUserAnswers(securityUser.getId());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/answers")

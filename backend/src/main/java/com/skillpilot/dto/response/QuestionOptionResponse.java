@@ -22,6 +22,7 @@ public class QuestionOptionResponse {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class SkillMappingResponse {
+        private String id;
         private String skillId;
         private Integer weight;
     }

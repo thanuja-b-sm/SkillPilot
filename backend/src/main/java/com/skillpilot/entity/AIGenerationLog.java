@@ -36,7 +36,28 @@ public class AIGenerationLog {
     private String status; // 'SUCCESS', 'FALLBACK', 'ERROR'
 
     @Column(nullable = false, length = 50)
-    private String source; // 'openai', 'system-calculated', 'fallback-template'
+    private String source; // 'gemini', 'system-calculated'
+
+    @Column(name = "prompt_version", length = 64)
+    private String promptVersion;
+
+    @Column(name = "model", length = 64)
+    private String model;
+
+    @Column(name = "context_type", length = 64)
+    private String contextType;
+
+    @Column(name = "latency_ms")
+    private Long latencyMs;
+
+    @Column(name = "error_message", columnDefinition = "TEXT")
+    private String errorMessage;
+
+    @Column(name = "token_usage")
+    private Integer tokenUsage;
+
+    @Column(name = "correlation_id", length = 64)
+    private String correlationId;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

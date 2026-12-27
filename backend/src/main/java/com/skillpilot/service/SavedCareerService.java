@@ -25,6 +25,8 @@ public class SavedCareerService {
     private final SavedCareerRepository savedCareerRepository;
     private final CareerRepository careerRepository;
     private final UserRepository userRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.skillpilot.service.analytics.ProductAnalyticsService analyticsService;
 
     @Transactional(readOnly = true)
     public List<SavedCareerResponse> getSavedCareersForUser(String userId) {
@@ -47,7 +49,7 @@ public class SavedCareerService {
         Career career = careerRepository.findById(careerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Career", "id", careerId));
 
-        return savedCareerRepository.findByUserIdAndCareerId(userId, careerId)
+        SavedCareerResponse res = savedCareerRepository.findByUserIdAndCareerId(userId, careerId)
                 .map(existing -> {
                     if (notes != null) {
                         existing.setNotes(notes);
@@ -66,6 +68,24 @@ public class SavedCareerService {
                     log.info("Career '{}' saved for user '{}' [SavedID: {}]", career.getTitle(), user.getEmail(), saved.getId());
                     return toResponse(saved);
                 });
+
+        if (analyticsService != null) {
+            try {
+                analyticsService.recordEvent(
+                        com.skillpilot.service.analytics.ProductEventTaxonomy.CAREER_SAVED,
+                        userId,
+                        "BACKEND",
+                        "CAREERS",
+                        "CAREER",
+                        career.getId(),
+                        java.util.Map.of("careerTitle", career.getTitle()),
+                        null,
+                        null
+                );
+            } catch (Exception ignored) {}
+        }
+
+        return res;
     }
 
     @Transactional
@@ -73,6 +93,22 @@ public class SavedCareerService {
         if (savedCareerRepository.existsByUserIdAndCareerId(userId, careerId)) {
             savedCareerRepository.deleteByUserIdAndCareerId(userId, careerId);
             log.info("Career '{}' unsaved for user ID '{}'", careerId, userId);
+
+            if (analyticsService != null) {
+                try {
+                    analyticsService.recordEvent(
+                            com.skillpilot.service.analytics.ProductEventTaxonomy.CAREER_UNSAVED,
+                            userId,
+                            "BACKEND",
+                            "CAREERS",
+                            "CAREER",
+                            careerId,
+                            null,
+                            null,
+                            null
+                    );
+                } catch (Exception ignored) {}
+            }
         }
     }
 
@@ -84,9 +120,6 @@ public class SavedCareerService {
                 .title(c.getTitle())
                 .category(c.getCategory())
                 .description(c.getDescription())
-                .averageSalary(c.getAverageSalary())
-                .growthRate(c.getGrowthRate())
-                .demandLevel(c.getDemandLevel() != null ? c.getDemandLevel().name() : "HIGH")
                 .notes(sc.getNotes())
                 .savedAt(sc.getCreatedAt())
                 .build();

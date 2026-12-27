@@ -22,8 +22,11 @@ public class EmailService {
 
     private final JavaMailSender mailSender;
 
-    @Value("${spring.mail.from-email:${spring.mail.username:thanujasm61@gmail.com}}")
+    @Value("${spring.mail.from-email:}")
     private String fromEmail;
+
+    @Value("${spring.mail.username:}")
+    private String mailUsername;
 
     @Value("${spring.mail.from-name:SkillPilot}")
     private String fromName;
@@ -59,6 +62,13 @@ public class EmailService {
             return false;
         }
 
+        String sender = resolveSenderAddress();
+        if (sender == null) {
+            logger.warn("Mail sender address is not configured. Skipping password reset email for recipient: {}", recipientEmail);
+            lastFailure = "Mail sender address not configured";
+            return false;
+        }
+
         try {
             logger.info("Initiating password reset verification email dispatch via Brevo SMTP to recipient: {} [ResetRequestID: {}, ExpiresAt: {}]", 
                     recipientEmail, resetRequestId != null ? resetRequestId : "N/A", 
@@ -67,8 +77,8 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             
-            helper.setFrom(new InternetAddress(fromEmail, fromName, "UTF-8"));
-            helper.setReplyTo(new InternetAddress(fromEmail, fromName, "UTF-8"));
+            helper.setFrom(new InternetAddress(sender, fromName, "UTF-8"));
+            helper.setReplyTo(new InternetAddress(sender, fromName, "UTF-8"));
             helper.setTo(recipientEmail);
             helper.setSubject("SkillPilot — Password Reset Verification Code");
 
@@ -102,6 +112,13 @@ public class EmailService {
             return false;
         }
 
+        String sender = resolveSenderAddress();
+        if (sender == null) {
+            logger.warn("Mail sender address is not configured. Skipping account verification email for recipient: {}", recipientEmail);
+            lastFailure = "Mail sender address not configured";
+            return false;
+        }
+
         try {
             logger.info("Initiating account verification email dispatch via Brevo SMTP to recipient: {} [ExpiresAt: {}]", 
                     recipientEmail, expiresAt != null ? expiresAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME) : "N/A");
@@ -109,8 +126,8 @@ public class EmailService {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             
-            helper.setFrom(new InternetAddress(fromEmail, fromName, "UTF-8"));
-            helper.setReplyTo(new InternetAddress(fromEmail, fromName, "UTF-8"));
+            helper.setFrom(new InternetAddress(sender, fromName, "UTF-8"));
+            helper.setReplyTo(new InternetAddress(sender, fromName, "UTF-8"));
             helper.setTo(recipientEmail);
             helper.setSubject("SkillPilot — Verify Your Account Email");
 
@@ -198,12 +215,23 @@ public class EmailService {
                 "</html>";
     }
 
+    private String resolveSenderAddress() {
+        if (fromEmail != null && !fromEmail.isBlank()) {
+            return fromEmail.trim();
+        }
+        if (mailUsername != null && !mailUsername.isBlank()) {
+            return mailUsername.trim();
+        }
+        return null;
+    }
+
     public Map<String, Object> getMailHealthDiagnostics() {
         Map<String, Object> diagnostics = new HashMap<>();
+        String sender = resolveSenderAddress();
         diagnostics.put("provider", "Brevo SMTP");
         diagnostics.put("host", mailHost);
         diagnostics.put("port", mailPort);
-        diagnostics.put("sender", String.format("%s <%s>", fromName, fromEmail));
+        diagnostics.put("sender", String.format("%s <%s>", fromName, sender != null ? sender : "unconfigured"));
         diagnostics.put("configured", mailSender != null);
         diagnostics.put("authentication", true);
         diagnostics.put("lastSuccessfulEmail", lastSuccessfulEmail != null ? lastSuccessfulEmail.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME) : null);

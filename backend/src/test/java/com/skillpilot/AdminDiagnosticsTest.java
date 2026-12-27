@@ -2,7 +2,6 @@ package com.skillpilot;
 
 import com.skillpilot.dto.response.SystemHealthResponse;
 import com.skillpilot.entity.Career;
-import com.skillpilot.entity.DemandLevel;
 import com.skillpilot.repository.CareerRepository;
 import com.skillpilot.service.SystemConfigService;
 import org.junit.jupiter.api.DisplayName;
@@ -47,9 +46,6 @@ public class AdminDiagnosticsTest {
                 .title("Diagnostic Test Career " + UUID.randomUUID())
                 .category("Engineering")
                 .description("Test career for diagnostics")
-                .averageSalary("$120,000 / yr")
-                .growthRate("+20%")
-                .demandLevel(DemandLevel.HIGH)
                 .isActive(true)
                 .build();
 

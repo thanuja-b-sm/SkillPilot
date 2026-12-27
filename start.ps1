@@ -5,7 +5,13 @@ $rootDir = $PSScriptRoot
 Write-Host "Launching SkillPilot Services..." -ForegroundColor Cyan
 
 if (-not $env:DB_PASSWORD) {
-    $env:DB_PASSWORD = "2005"
+    Write-Error "DB_PASSWORD is not set. Configure it in your PowerShell session before starting SkillPilot."
+    exit 1
+}
+
+if (-not $env:JWT_SECRET) {
+    Write-Error "JWT_SECRET is not set. Configure it in your PowerShell session before starting SkillPilot."
+    exit 1
 }
 
 Write-Host "Starting Spring Boot Backend on http://localhost:8080..." -ForegroundColor Yellow

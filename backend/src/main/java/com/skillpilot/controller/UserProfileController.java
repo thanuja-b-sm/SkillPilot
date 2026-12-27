@@ -23,7 +23,7 @@ public class UserProfileController {
     @GetMapping
     public ResponseEntity<UserProfileResponse> getUserProfile(@AuthenticationPrincipal SecurityUser securityUser) {
         if (securityUser == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+            throw new com.skillpilot.exception.UnauthorizedException("Full authentication is required to access this resource");
         }
         UserProfileResponse profile = userProfileService.getUserProfile(securityUser.getId());
         return ResponseEntity.ok(profile);
@@ -34,7 +34,7 @@ public class UserProfileController {
             @AuthenticationPrincipal SecurityUser securityUser,
             @Valid @RequestBody ProfileUpdateRequest request) {
         if (securityUser == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+            throw new com.skillpilot.exception.UnauthorizedException("Full authentication is required to access this resource");
         }
         UserProfileResponse updated = userProfileService.updateUserProfile(securityUser.getId(), request);
         return ResponseEntity.ok(updated);

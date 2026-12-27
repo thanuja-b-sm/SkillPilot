@@ -2,7 +2,6 @@ package com.skillpilot;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.skillpilot.dto.request.LoginRequest;
-import com.skillpilot.dto.request.ProfileUpdateRequest;
 import com.skillpilot.dto.request.RegisterRequest;
 import com.skillpilot.dto.request.ResendVerificationRequest;
 import com.skillpilot.dto.request.VerifyEmailRequest;
@@ -25,7 +24,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -35,7 +33,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -78,8 +75,6 @@ public class RegistrationVerificationTest {
                 .name("Alex Student")
                 .email(TEST_EMAIL)
                 .password(TEST_PASSWORD)
-                .education("Senior CS Major")
-                .targetFocus("Artificial Intelligence")
                 .build();
 
         mockMvc.perform(post("/api/auth/register")
@@ -176,7 +171,6 @@ public class RegistrationVerificationTest {
         EmailVerification updatedEv = emailVerificationRepository.findById(ev.getId()).orElseThrow();
         assertTrue(updatedEv.getIsVerified(), "Verification code must be marked verified/used");
 
-        // Now login should succeed
         LoginRequest loginReq = LoginRequest.builder()
                 .email(TEST_EMAIL)
                 .password(TEST_PASSWORD)
@@ -247,7 +241,7 @@ public class RegistrationVerificationTest {
                 .userId(user.getId())
                 .email(TEST_EMAIL)
                 .verificationCode("445566")
-                .expiresAt(LocalDateTime.now().minusMinutes(5)) // Expired
+                .expiresAt(LocalDateTime.now().minusMinutes(5))
                 .attemptsCount(0)
                 .isVerified(false)
                 .build();
@@ -291,7 +285,7 @@ public class RegistrationVerificationTest {
 
         VerifyEmailRequest verifyReq = VerifyEmailRequest.builder()
                 .email(TEST_EMAIL)
-                .verificationCode("000000") // 5th invalid attempt
+                .verificationCode("000000")
                 .build();
 
         mockMvc.perform(post("/api/auth/verify-email")
@@ -357,7 +351,7 @@ public class RegistrationVerificationTest {
                 .email("legacy.student@skillpilot.edu")
                 .passwordHash(passwordEncoder.encode(TEST_PASSWORD))
                 .role(UserRole.STUDENT)
-                .isVerified(true) // Simulates pre-existing database record with default TRUE
+                .isVerified(true)
                 .build();
         userRepository.save(existingUser);
 
@@ -372,72 +366,5 @@ public class RegistrationVerificationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token", notNullValue()))
                 .andExpect(jsonPath("$.userRole", is("student")));
-    }
-
-    @Test
-    @DisplayName("9. Date of birth persistence: valid date saved, future date rejected, impossible age rejected")
-    void testDateOfBirthPersistenceAndValidation() throws Exception {
-        User user = User.builder()
-                .id(UUID.randomUUID().toString())
-                .name("DOB Test User")
-                .email("dob.user@skillpilot.edu")
-                .passwordHash(passwordEncoder.encode(TEST_PASSWORD))
-                .role(UserRole.STUDENT)
-                .isVerified(true)
-                .build();
-        userRepository.save(user);
-
-        // Authenticate user to obtain token
-        LoginRequest loginReq = LoginRequest.builder()
-                .email("dob.user@skillpilot.edu")
-                .password(TEST_PASSWORD)
-                .build();
-
-        String loginResponseJson = mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(loginReq)))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-
-        String token = objectMapper.readTree(loginResponseJson).get("token").asText();
-
-        // 1. Valid DOB
-        ProfileUpdateRequest validUpdate = ProfileUpdateRequest.builder()
-                .dateOfBirth("2001-08-20")
-                .build();
-
-        mockMvc.perform(put("/api/user/profile")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(validUpdate)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.dateOfBirth", is("2001-08-20")));
-
-        User updatedUser = userRepository.findById(user.getId()).orElseThrow();
-        assertEquals(LocalDate.of(2001, 8, 20), updatedUser.getDateOfBirth());
-
-        // 2. Future DOB rejected
-        ProfileUpdateRequest futureUpdate = ProfileUpdateRequest.builder()
-                .dateOfBirth(LocalDate.now().plusDays(5).toString())
-                .build();
-
-        mockMvc.perform(put("/api/user/profile")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(futureUpdate)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("future")));
-
-        // 3. Underage DOB rejected (< 13 years old)
-        ProfileUpdateRequest tooYoungUpdate = ProfileUpdateRequest.builder()
-                .dateOfBirth(LocalDate.now().minusYears(5).toString())
-                .build();
-
-        mockMvc.perform(put("/api/user/profile")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(tooYoungUpdate)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("between 13 and 120 years")));
     }
 }

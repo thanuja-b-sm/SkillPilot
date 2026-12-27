@@ -1,0 +1,3 @@
+career_id,slsco_code,metric_type,value,unit,currency,geography,period_start,period_end,sample_size,coverage,methodology,confidence
+software-engineer,2512,MEDIAN_SALARY,285000,CURRENCY_MONTHLY,LKR,LK,2026-01-01,2026-06-30,1200,NATIONAL,DEVELOPMENT_FIXTURE,MEDIUM
+cloud-devops-engineer,2512,EMPLOYMENT_COUNT,8400,PERSONS,,LK,2026-01-01,2026-06-30,450,NATIONAL,DEVELOPMENT_FIXTURE,MEDIUM

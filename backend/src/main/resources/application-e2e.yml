@@ -1,0 +1,35 @@
+# Explicit isolated E2E / QA test profile.
+# NEVER activate this profile against a development or production database.
+spring:
+  datasource:
+    url: ${E2E_DB_URL:jdbc:mysql://localhost:3306/skillpilot_e2e?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${E2E_DB_USERNAME:${DB_USERNAME:root}}
+    password: ${E2E_DB_PASSWORD:${DB_PASSWORD:}}
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
+    validate-on-migrate: true
+  mail:
+    username: ""
+    password: ""
+    from-email: ""
+
+skillpilot:
+  jwt:
+    secret: ${E2E_JWT_SECRET:SkillPilotIsolatedE2eTestOnlySecretKeyForHMACSHA512VerificationAtLeast512Bits123456}
+    expiration-ms: 86400000
+  scheduling:
+    enabled: false
+  backup:
+    directory: ${E2E_BACKUP_DIRECTORY:target/e2e-backups}
+  testing:
+    allow-reset: true
+    seed-accounts: true
+    allowed-databases: skillpilot_e2e,skillpilot_test
+
+gemini:
+  enabled: false
+  api-key: ""
+
+onet:
+  api-key: ""

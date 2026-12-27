@@ -29,25 +29,32 @@ public class SavedCareerController {
     public ResponseEntity<SavedCareerResponse> saveCareer(
             @AuthenticationPrincipal SecurityUser securityUser,
             @PathVariable String careerId,
-            @RequestBody(required = false) Map<String, String> body) {
-        String notes = body != null ? body.get("notes") : null;
+            @RequestBody(required = false) com.skillpilot.dto.request.SaveCareerRequest request) {
+        String notes = request != null ? request.getNotes() : null;
         SavedCareerResponse response = savedCareerService.saveCareer(securityUser.getId(), careerId, notes);
         return ResponseEntity.ok(response);
     }
 
     @DeleteMapping("/{careerId}")
-    public ResponseEntity<Map<String, Object>> unsaveCareer(
+    public ResponseEntity<com.skillpilot.dto.response.SavedCareerActionResponse> unsaveCareer(
             @AuthenticationPrincipal SecurityUser securityUser,
             @PathVariable String careerId) {
         savedCareerService.unsaveCareer(securityUser.getId(), careerId);
-        return ResponseEntity.ok(Map.of("message", "Career removed from saved list", "careerId", careerId, "saved", false));
+        return ResponseEntity.ok(com.skillpilot.dto.response.SavedCareerActionResponse.builder()
+                .message("Career removed from saved list")
+                .careerId(careerId)
+                .saved(false)
+                .build());
     }
 
     @GetMapping("/{careerId}/status")
-    public ResponseEntity<Map<String, Boolean>> isCareerSaved(
+    public ResponseEntity<com.skillpilot.dto.response.SavedCareerStatusResponse> isCareerSaved(
             @AuthenticationPrincipal SecurityUser securityUser,
             @PathVariable String careerId) {
         boolean saved = savedCareerService.isCareerSaved(securityUser.getId(), careerId);
-        return ResponseEntity.ok(Map.of("saved", saved));
+        return ResponseEntity.ok(com.skillpilot.dto.response.SavedCareerStatusResponse.builder()
+                .careerId(careerId)
+                .saved(saved)
+                .build());
     }
 }

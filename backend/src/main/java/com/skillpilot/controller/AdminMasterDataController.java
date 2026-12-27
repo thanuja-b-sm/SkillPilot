@@ -22,11 +22,11 @@ import java.util.List;
 
 import com.skillpilot.dto.response.CareerImpactResponse;
 import com.skillpilot.dto.response.SkillImpactResponse;
+import com.skillpilot.dto.response.SkillResponse;
 import com.skillpilot.dto.response.SystemHealthResponse;
-import com.skillpilot.service.CareerService;
-import com.skillpilot.service.QuestionnaireService;
-import com.skillpilot.service.SkillService;
 import com.skillpilot.service.SystemConfigService;
+
+import org.springframework.transaction.annotation.Transactional;
 
 @RestController
 @RequestMapping("/api/admin")
@@ -70,25 +70,28 @@ public class AdminMasterDataController {
 
     // --- SKILLS ---
     @GetMapping("/skills")
-    public ResponseEntity<List<Skill>> getAllSkills(
+    public ResponseEntity<List<SkillResponse>> getAllSkills(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) Boolean active) {
-        return ResponseEntity.ok(skillService.getAllSkillsAdmin(search, active));
+        List<SkillResponse> list = skillService.getAllSkillsAdmin(search, active).stream()
+                .map(SkillResponse::fromEntity)
+                .toList();
+        return ResponseEntity.ok(list);
     }
 
     @PostMapping("/skills")
-    public ResponseEntity<Skill> createSkill(@Valid @RequestBody SkillRequest req) {
-        return new ResponseEntity<>(skillService.createSkill(req), HttpStatus.CREATED);
+    public ResponseEntity<SkillResponse> createSkill(@Valid @RequestBody SkillRequest req) {
+        return new ResponseEntity<>(SkillResponse.fromEntity(skillService.createSkill(req)), HttpStatus.CREATED);
     }
 
     @PutMapping("/skills/{id}")
-    public ResponseEntity<Skill> updateSkill(@PathVariable String id, @Valid @RequestBody SkillRequest req) {
-        return ResponseEntity.ok(skillService.updateSkill(id, req));
+    public ResponseEntity<SkillResponse> updateSkill(@PathVariable String id, @Valid @RequestBody SkillRequest req) {
+        return ResponseEntity.ok(SkillResponse.fromEntity(skillService.updateSkill(id, req)));
     }
 
     @PutMapping("/skills/{id}/activate")
-    public ResponseEntity<Skill> activateSkill(@PathVariable String id) {
-        return ResponseEntity.ok(skillService.activateSkill(id));
+    public ResponseEntity<SkillResponse> activateSkill(@PathVariable String id) {
+        return ResponseEntity.ok(SkillResponse.fromEntity(skillService.activateSkill(id)));
     }
 
     @DeleteMapping("/skills/{id}")

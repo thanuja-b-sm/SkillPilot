@@ -1,0 +1,2 @@
+# Python dependencies for deterministic O*NET 31.1 and BLS 2025 extraction pipelines
+openpyxl>=3.1.2,<4.0.0
