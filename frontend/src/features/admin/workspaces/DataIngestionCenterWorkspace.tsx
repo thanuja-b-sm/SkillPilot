@@ -538,16 +538,6 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
                         ) : <span className="text-[11px] text-slate-500">Official Public Release</span>}
 
                         <div className="flex items-center gap-2">
-                          {srcKey === 'ONET' && (
-                            <button
-                              onClick={() => handleTestSource(srcKey)}
-                              disabled={isTestingSource === srcKey}
-                              className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded text-xs font-semibold transition"
-                            >
-                              <Activity className={`w-3 h-3 ${isTestingSource === srcKey ? 'animate-spin text-indigo-400' : 'text-slate-400'}`} />
-                              {isTestingSource === srcKey ? 'Testing...' : 'Test Optional API'}
-                            </button>
-                          )}
                           <button
                             onClick={() => {
                               setImportProvider(srcKey as 'ONET' | 'BLS');
@@ -567,28 +557,6 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
             </div>
           </div>
 
-          {sources.some(src => !['ONET', 'BLS'].includes((src.source || src.sourceName || '').toUpperCase())) && (
-            <div className="space-y-3 pt-2 border-t border-slate-800">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">Retired Providers (Historical Provenance Only)</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-                {sources
-                  .filter(src => !['ONET', 'BLS'].includes((src.source || src.sourceName || '').toUpperCase()))
-                  .map(src => {
-                    const srcKey = (src.source || src.sourceName || 'UNKNOWN').toUpperCase();
-                    return (
-                      <div key={srcKey} className="bg-slate-900/50 border border-slate-800/80 rounded-xl p-3 space-y-2 opacity-80">
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono font-bold text-slate-300 text-xs">{srcKey}</span>
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">RETIRED</span>
-                        </div>
-                        <p className="text-[11px] text-slate-500">{src.displayName || srcKey}</p>
-                        <p className="text-[10px] text-slate-500 italic">No active API calls or ingestion. Existing historical observations remain attributed to {srcKey}.</p>
-                      </div>
-                    );
-                  })}
-              </div>
-            </div>
-          )}
         </div>
       )}
 

@@ -42,7 +42,6 @@ public class MarketSourceHealthService {
     private final MarketObservationRepository marketObservationRepository;
     private final OnetIngestionAdapter onetIngestionAdapter;
     private final BlsMarketAdapter blsMarketAdapter;
-    private final SriLankaDcsMarketAdapter dcsMarketAdapter;
 
     @Value("${onet.api-key:${onet.api.key:}}")
     private String onetApiKey;

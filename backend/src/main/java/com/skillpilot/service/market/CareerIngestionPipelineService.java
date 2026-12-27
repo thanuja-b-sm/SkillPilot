@@ -31,7 +31,6 @@ public class CareerIngestionPipelineService {
 
     private final OnetIngestionAdapter onetAdapter;
     private final BlsMarketAdapter blsAdapter;
-    private final SriLankaDcsMarketAdapter dcsAdapter;
     private final DataIngestionRunRepository runRepository;
     private final StagedCareerRecordRepository stagedRecordRepository;
     private final CareerRepository careerRepository;

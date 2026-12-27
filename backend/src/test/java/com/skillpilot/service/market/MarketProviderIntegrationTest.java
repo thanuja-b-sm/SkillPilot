@@ -30,7 +30,6 @@ class MarketProviderIntegrationTest {
     private ObjectMapper objectMapper;
     private OnetIngestionAdapter onetAdapter;
     private BlsMarketAdapter blsAdapter;
-    private SriLankaDcsMarketAdapter dcsAdapter;
     private MarketSourceHealthService healthService;
     private CareerIngestionPipelineService pipelineService;
     private MarketIntelligenceService intelligenceService;
@@ -50,7 +49,6 @@ class MarketProviderIntegrationTest {
         objectMapper = new ObjectMapper();
         onetAdapter = new OnetIngestionAdapter();
         blsAdapter = new BlsMarketAdapter();
-        dcsAdapter = new SriLankaDcsMarketAdapter();
 
         metadataRepository = mock(MarketSourceMetadataRepository.class);
         observationRepository = mock(MarketObservationRepository.class);
@@ -64,10 +62,10 @@ class MarketProviderIntegrationTest {
 
         healthService = new MarketSourceHealthService(
                 metadataRepository, runRepository, stagedRecordRepository,
-                mappingRepository, observationRepository, onetAdapter, blsAdapter, dcsAdapter
+                mappingRepository, observationRepository, onetAdapter, blsAdapter
         );
         pipelineService = new CareerIngestionPipelineService(
-                onetAdapter, blsAdapter, dcsAdapter, runRepository, stagedRecordRepository,
+                onetAdapter, blsAdapter, runRepository, stagedRecordRepository,
                 careerRepository, mappingRepository, aliasRepository,
                 observationRepository, healthService, auditService, objectMapper
         );
@@ -135,22 +133,11 @@ class MarketProviderIntegrationTest {
     }
 
     @Test
-    @DisplayName("DCS parser enforces LK-only geography and valid date periods")
-    void dcsParserEnforcesSriLankaProvenance() {
-        String csv = "career_id,slsco_code,metric_type,value,unit,currency,geography,period_start,period_end,sample_size,coverage,methodology,confidence\n"
-                + "software-engineer,2512,MEDIAN_SALARY,280000,CURRENCY_MONTHLY,LKR,LK,2026-01-01,2026-06-30,1200,NATIONAL,DCS_LABOUR_FORCE_SURVEY,MEDIUM\n"
-                + "software-engineer,2512,MEDIAN_SALARY,130000,CURRENCY_ANNUAL,USD,US,2026-01-01,2026-06-30,500,NATIONAL,FOREIGN_SOURCE,MEDIUM\n"
-                + "software-engineer,2512,EMPLOYMENT_COUNT,38000,PERSONS,,LK,2026-06-30,2026-01-01,500,NATIONAL,DCS_LABOUR_FORCE_SURVEY,MEDIUM\n";
-
-        var preview = dcsAdapter.validateAndPreview(
-                new ByteArrayInputStream(csv.getBytes(StandardCharsets.UTF_8)), "LFS-2026-Q2", true);
-
-        assertThat(preview.getProvider()).isEqualTo("DCS");
-        assertThat(preview.getValidRows()).isEqualTo(1);
-        assertThat(preview.getRejectedCount()).isEqualTo(2);
-        assertThat(preview.isValid()).isFalse();
-        assertThat(preview.getErrors()).anyMatch(e -> e.getField().equals("geography"));
-        assertThat(preview.getErrors()).anyMatch(e -> e.getField().equals("period_end"));
+    @DisplayName("Deferred DCS provider cannot be previewed or configured as active")
+    void dcsDeferredCannotBeUsedAsActive() {
+        assertThat(healthService.isDeferredSource("DCS")).isTrue();
+        assertThat(healthService.isActiveSource("DCS")).isFalse();
+        assertThat(healthService.isSourceConfigured("DCS")).isFalse();
     }
 
     @Test

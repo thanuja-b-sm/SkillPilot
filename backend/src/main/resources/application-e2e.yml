@@ -33,6 +33,3 @@ gemini:
 
 onet:
   api-key: ""
-
-dcs:
-  release-directory: ""

@@ -76,7 +76,3 @@ openai:
 onet:
   api-key: ${ONET_API_KEY:}
   base-url: ${ONET_BASE_URL:https://api-v2.onetcenter.org}
-
-dcs:
-  release-directory: ${DCS_RELEASE_DIRECTORY:}
-  default-series: ${DCS_DEFAULT_SERIES:Labour Force Survey}
