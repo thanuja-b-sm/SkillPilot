@@ -28,6 +28,10 @@ public class OkbCareerPublication {
     @JoinColumn(name = "career_id", nullable = false)
     private Career career;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "riasec_profile_id")
+    private CareerRiasecProfile riasecProfile;
+
     @Column(name = "revision_number", nullable = false)
     private Integer revisionNumber;
 
@@ -47,11 +51,21 @@ public class OkbCareerPublication {
     @Column(name = "actor_id", length = 64)
     private String actorId;
 
+    @Column(name = "snapshot_json", columnDefinition = "LONGTEXT")
+    private String snapshotJson;
+
+    @Column(name = "snapshot_sha256", length = 64, columnDefinition = "CHAR(64)")
+    private String snapshotSha256;
+
     @Column(name = "published_at")
     private LocalDateTime publishedAt;
 
     @Column(name = "withdrawn_at")
     private LocalDateTime withdrawnAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "superseded_by_id")
+    private OkbCareerPublication supersededBy;
 
     @Column(name = "active_published_career", length = 64, insertable = false, updatable = false)
     private String activePublishedCareer;

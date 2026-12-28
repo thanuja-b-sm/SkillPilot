@@ -141,30 +141,38 @@ class FlywayMigrationSafetyConfigurationTest {
     }
 
     @Test
-    void reportsUpToDateAndSupportedOnV39SchemaAndUpgradeAllowedFromV33AndV36() {
-        DriverManagerDataSource v33Source = source("upgrade_v33_to_v39");
+    void reportsUpToDateAndSupportedOnV40SchemaAndUpgradeAllowedFromV33AndV36AndV39() {
+        DriverManagerDataSource v33Source = source("upgrade_v33_to_v40");
         flyway(v33Source, "33").migrate();
         var v33Report = FlywayMigrationSafetyConfiguration.inspectReadOnly(v33Source, flyway(v33Source, null));
         assertFalse(v33Report.isUpgradeBlocked());
         assertEquals("UPGRADE_ALLOWED", v33Report.getCompatibilityStatus());
         assertEquals("33", v33Report.getCurrentVersion());
 
-        DriverManagerDataSource v36Source = source("upgrade_v36_to_v39");
+        DriverManagerDataSource v36Source = source("upgrade_v36_to_v40");
         flyway(v36Source, "36").migrate();
         var v36Report = FlywayMigrationSafetyConfiguration.inspectReadOnly(v36Source, flyway(v36Source, null));
         assertFalse(v36Report.isUpgradeBlocked());
         assertEquals("UPGRADE_ALLOWED", v36Report.getCompatibilityStatus());
         assertEquals("36", v36Report.getCurrentVersion());
-        assertEquals(3, v36Report.getPendingVersions().size());
+        assertEquals(4, v36Report.getPendingVersions().size());
 
-        DriverManagerDataSource dataSource = source("uptodate_v39");
-        flyway(dataSource, "39").migrate();
+        DriverManagerDataSource v39Source = source("upgrade_v39_to_v40");
+        flyway(v39Source, "39").migrate();
+        var v39Report = FlywayMigrationSafetyConfiguration.inspectReadOnly(v39Source, flyway(v39Source, null));
+        assertFalse(v39Report.isUpgradeBlocked());
+        assertEquals("UPGRADE_ALLOWED", v39Report.getCompatibilityStatus());
+        assertEquals("39", v39Report.getCurrentVersion());
+        assertEquals(1, v39Report.getPendingVersions().size());
+
+        DriverManagerDataSource dataSource = source("uptodate_v40");
+        flyway(dataSource, "40").migrate();
         Flyway flyway = flyway(dataSource, null);
 
         var report = FlywayMigrationSafetyConfiguration.inspectReadOnly(dataSource, flyway);
         assertFalse(report.isUpgradeBlocked());
         assertEquals("UP_TO_DATE", report.getCompatibilityStatus());
-        assertEquals("39", report.getCurrentVersion());
+        assertEquals("40", report.getCurrentVersion());
         assertTrue(report.getPendingVersions().isEmpty());
     }
 
