@@ -63,6 +63,12 @@ public class User {
     @Column(name = "graduation_year")
     private Integer graduationYear;
 
+    @Column(name = "academic_year")
+    private Integer academicYear;
+
+    @Column(name = "assessment_consent_at")
+    private LocalDateTime assessmentConsentAt;
+
     @Column(name = "education_status", length = 50)
     private String educationStatus;
 
