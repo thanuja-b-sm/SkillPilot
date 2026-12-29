@@ -14,17 +14,30 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 
 /**
- * Phase 2 Stage D.1: Controlled, idempotent, one-time backfill of eligible legacy
- * career_external_mappings (ONET 31.1 only) into okb_occupation_mappings as PENDING_REVIEW.
+ * Phase 2 Stage D.1 / Stage G.1: Controlled, idempotent, one-time backfill of eligible
+ * legacy career_external_mappings (ONET 31.1 only) into okb_occupation_mappings as PENDING_REVIEW.
  *
  * - NEVER modifies or deletes career_external_mappings.
  * - Uses canonical OkbMappingKey (NOT legacy:<id>) so legacy and generated candidates share identity.
  * - Stores original row ID in legacy_mapping_id for provenance.
- * - NEVER auto-approves any mapping.
+ * - Assigns ONE_TO_MANY only to the seven approved V36 one-to-many legacy IDs; all others use DIRECT.
+ * - NEVER auto-approves any mapping (all 17 remain PENDING_REVIEW, revision 1, is_current = true).
+ * - dryRun() executes inside a genuinely read-only transaction and performs zero DB mutations or audit writes.
+ * - execute(actorId) requires an explicit non-blank operator identity (no silent generic fallback).
  */
 @Service
 @RequiredArgsConstructor
 public class OkbLegacyMappingBackfillService {
+
+    public static final Set<String> ONE_TO_MANY_LEGACY_IDS = Set.of(
+            "cem-mle-onet-1221",
+            "cem-mle-onet-2051",
+            "cem-cld-onet-129908",
+            "cem-cld-onet-1244",
+            "cem-deng-onet-124301",
+            "cem-dan-onet-2041",
+            "cem-ais-onet-1252"
+    );
 
     private final CareerExternalMappingRepository legacyRepo;
     private final OkbOccupationMappingRepository occMapRepo;
@@ -37,16 +50,51 @@ public class OkbLegacyMappingBackfillService {
         private int totalLegacyRows;
         private int eligibleCount;
         private int excludedCount;
+        private int plannedInsertCount;
         private int insertedCount;
         private int alreadyExistingCount;
         private int duplicateIdentityCount;
+        private int directCount;
+        private int oneToManyCount;
         @Builder.Default private Map<String, Integer> exclusionReasons = new LinkedHashMap<>();
+        @Builder.Default private List<String> plannedMappingKeys = new ArrayList<>();
         @Builder.Default private List<String> insertedMappingKeys = new ArrayList<>();
         @Builder.Default private List<String> duplicateMappingKeys = new ArrayList<>();
     }
 
+    /**
+     * Read-only reconciliation preview. Executes inside @Transactional(readOnly = true)
+     * and guarantees zero inserts and zero audit events.
+     */
+    @Transactional(readOnly = true)
+    public BackfillReport dryRun() {
+        return processBackfill(true, null);
+    }
+
+    /**
+     * Live transactional execution. Rolls back atomically on any failure.
+     * Requires an explicit, non-blank operator identity for audit attribution.
+     */
+    @Transactional
+    public BackfillReport execute(String actorId) {
+        if (actorId == null || actorId.trim().isEmpty()) {
+            throw new IllegalArgumentException("Explicit non-blank operator actorId is required for live backfill execution.");
+        }
+        return processBackfill(false, actorId.trim());
+    }
+
+    /**
+     * Legacy-compatible convenience entrypoint retained for Stage D callers.
+     */
     @Transactional
     public BackfillReport runBackfill(boolean dryRun, String actorId) {
+        if (!dryRun && (actorId == null || actorId.trim().isEmpty())) {
+            throw new IllegalArgumentException("Explicit non-blank operator actorId is required for live backfill execution.");
+        }
+        return processBackfill(dryRun, actorId != null ? actorId.trim() : null);
+    }
+
+    private BackfillReport processBackfill(boolean dryRun, String actorId) {
         List<CareerExternalMapping> allLegacy = legacyRepo.findAll();
         allLegacy.sort(Comparator.comparing(CareerExternalMapping::getId));
 
@@ -66,6 +114,13 @@ public class OkbLegacyMappingBackfillService {
             }
 
             report.setEligibleCount(report.getEligibleCount() + 1);
+            OkbEnums.MappingType initialType = resolveInitialMappingType(legacy.getId());
+            if (initialType == OkbEnums.MappingType.ONE_TO_MANY) {
+                report.setOneToManyCount(report.getOneToManyCount() + 1);
+            } else {
+                report.setDirectCount(report.getDirectCount() + 1);
+            }
+
             String careerId = legacy.getCareer().getId();
             String canonicalKey = OkbMappingKey.forOccupation(careerId, legacy.getSource(), legacy.getExternalId());
 
@@ -81,8 +136,10 @@ public class OkbLegacyMappingBackfillService {
                 continue;
             }
 
+            report.setPlannedInsertCount(report.getPlannedInsertCount() + 1);
+            report.getPlannedMappingKeys().add(canonicalKey);
+
             if (dryRun) {
-                report.getInsertedMappingKeys().add(canonicalKey);
                 continue;
             }
 
@@ -92,19 +149,26 @@ public class OkbLegacyMappingBackfillService {
                     legacy.getSource(),
                     legacy.getExternalId(),
                     legacy.getSourceVersion(),
-                    OkbEnums.MappingType.DIRECT,
+                    initialType,
                     parseConfidence(legacy.getMappingConfidence()),
                     legacy.getMappingRationale() != null
                             ? legacy.getMappingRationale()
                             : "Backfilled from career_external_mappings id=" + legacy.getId(),
                     legacy.getId(),
-                    actorId != null ? actorId : "okb-legacy-backfill"
+                    actorId
             );
             report.setInsertedCount(report.getInsertedCount() + 1);
             report.getInsertedMappingKeys().add(canonicalKey);
         }
 
         return report;
+    }
+
+    public static OkbEnums.MappingType resolveInitialMappingType(String legacyMappingId) {
+        if (legacyMappingId != null && ONE_TO_MANY_LEGACY_IDS.contains(legacyMappingId)) {
+            return OkbEnums.MappingType.ONE_TO_MANY;
+        }
+        return OkbEnums.MappingType.DIRECT;
     }
 
     private static String classifyExclusion(CareerExternalMapping row) {
