@@ -155,6 +155,7 @@ class FlywayMigrationSafetyConfigurationTest {
         assertFalse(v36Report.isUpgradeBlocked());
         assertEquals("UPGRADE_ALLOWED", v36Report.getCompatibilityStatus());
         assertEquals("36", v36Report.getCurrentVersion());
+        assertEquals("40", v36Report.getTargetVersion());
         assertEquals(4, v36Report.getPendingVersions().size());
 
         DriverManagerDataSource v39Source = source("upgrade_v39_to_v40");
@@ -173,6 +174,7 @@ class FlywayMigrationSafetyConfigurationTest {
         assertFalse(report.isUpgradeBlocked());
         assertEquals("UP_TO_DATE", report.getCompatibilityStatus());
         assertEquals("40", report.getCurrentVersion());
+        assertEquals("40", report.getTargetVersion());
         assertTrue(report.getPendingVersions().isEmpty());
     }
 

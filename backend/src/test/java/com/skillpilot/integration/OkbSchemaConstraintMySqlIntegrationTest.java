@@ -66,7 +66,7 @@ class OkbSchemaConstraintMySqlIntegrationTest {
 
         Integer flywayMaxVersion = jdbcTemplate.queryForObject(
                 "SELECT MAX(CAST(version AS UNSIGNED)) FROM flyway_schema_history WHERE success = 1", Integer.class);
-        assertThat(flywayMaxVersion).isEqualTo(39);
+        assertThat(flywayMaxVersion).isEqualTo(40);
 
         Integer failedCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 0", Integer.class);
