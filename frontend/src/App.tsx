@@ -22,6 +22,8 @@ const TargetCareerSelectionPage = lazy(() => import('./pages/TargetCareerSelecti
 const SkillGapAnalysisPage = lazy(() => import('./pages/SkillGapAnalysisPage').then(m => ({ default: m.SkillGapAnalysisPage })));
 const RoadmapPage = lazy(() => import('./pages/RoadmapPage').then(m => ({ default: m.RoadmapPage })));
 const SupportPage = lazy(() => import('./pages/SupportPage').then(m => ({ default: m.SupportPage })));
+const ProgressiveAssessmentPage = lazy(() => import('./features/assessment-v2/ProgressiveAssessmentPage').then(m => ({ default: m.ProgressiveAssessmentPage })));
+const SkillEvidencePage = lazy(() => import('./features/assessment-v2/SkillEvidencePage').then(m => ({ default: m.SkillEvidencePage })));
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage').then(m => ({ default: m.AdminDashboardPage })));
 
 const PageLoadingFallback: React.FC = () => (
@@ -36,7 +38,7 @@ const PageLoadingFallback: React.FC = () => (
 const MainContent: React.FC = () => {
   const { activePage, isLoadingAuth } = useApp();
 
-  const isProtectedRoute = ['profile', 'skill-gap', 'roadmap', 'target-selection', 'support'].includes(activePage);
+  const isProtectedRoute = ['profile', 'skill-gap', 'roadmap', 'target-selection', 'support', 'assessment-v2', 'evidence'].includes(activePage);
 
   if (isLoadingAuth && isProtectedRoute) {
     return (
@@ -66,6 +68,8 @@ const MainContent: React.FC = () => {
         {activePage === 'skill-gap' && <SkillGapAnalysisPage />}
         {activePage === 'roadmap' && <RoadmapPage />}
         {activePage === 'support' && <SupportPage />}
+        {activePage === 'assessment-v2' && <ProgressiveAssessmentPage />}
+        {activePage === 'evidence' && <SkillEvidencePage />}
       </Suspense>
     </main>
   );

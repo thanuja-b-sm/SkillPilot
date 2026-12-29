@@ -10,6 +10,8 @@ export type PageId =
   | 'skill-gap' 
   | 'roadmap' 
   | 'support'
+  | 'assessment-v2'
+  | 'evidence'
   | 'admin';
 
 export type UserRole = 'guest' | 'student' | 'admin';

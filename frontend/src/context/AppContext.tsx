@@ -56,6 +56,8 @@ const getPathForPage = (page: PageId): string => {
   if (page === 'target-selection') return '/target';
   if (page === 'skill-gap') return '/gap-analysis';
   if (page === 'support') return '/support';
+  if (page === 'assessment-v2') return '/assessment-v2';
+  if (page === 'evidence') return '/evidence';
   return `/${page}`;
 };
 
@@ -77,6 +79,8 @@ const getPageFromPath = (path: string): PageId => {
   if (clean === '/skill-gap' || clean === '/gap-analysis') return 'skill-gap';
   if (clean === '/roadmap') return 'roadmap';
   if (clean === '/support') return 'support';
+  if (clean === '/assessment-v2') return 'assessment-v2';
+  if (clean === '/evidence') return 'evidence';
   if (clean === '/admin') return 'admin';
   return 'landing';
 };

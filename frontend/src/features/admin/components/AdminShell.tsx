@@ -32,6 +32,7 @@ export type AdminWorkspaceKey =
   | 'matching'
   | 'ai'
   | 'assessment'
+  | 'evidence'
   | 'resources'
   | 'users'
   | 'support'
@@ -60,7 +61,7 @@ export interface AdminNavGroupMeta {
 }
 
 export const ADMIN_WORKSPACE_KEYS: AdminWorkspaceKey[] = [
-  'careers', 'skills', 'assessment', 'resources',
+  'careers', 'skills', 'assessment', 'evidence', 'resources',
   'ingestion', 'integrity',
   'overview', 'users', 'support', 'operations', 'audit',
   'analytics', 'matching', 'ai'
@@ -131,6 +132,12 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           description: 'Configure questionnaire sections, options, and skill mappings.',
           icon: HelpCircle,
           badge: questions.length > 0 ? questions.length : undefined,
+        },
+        {
+          key: 'evidence',
+          label: 'Evidence Verification',
+          description: 'Inspect progressive assessment versions and verify student skill evidence.',
+          icon: ShieldCheck,
         },
         {
           key: 'resources',

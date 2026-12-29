@@ -16,6 +16,9 @@ const SkillWorkspace = lazy(() =>
 const AssessmentWorkspace = lazy(() =>
   import('../features/admin/workspaces/AssessmentWorkspace').then(m => ({ default: m.AssessmentWorkspace }))
 );
+const AdminEvidenceQueueWorkspace = lazy(() =>
+  import('../features/assessment-v2/AdminEvidenceQueueWorkspace').then(m => ({ default: m.AdminEvidenceQueueWorkspace }))
+);
 const LearningResourcesWorkspace = lazy(() =>
   import('../features/admin/workspaces/LearningResourcesWorkspace').then(m => ({ default: m.LearningResourcesWorkspace }))
 );
@@ -126,6 +129,7 @@ export const AdminDashboardPage: React.FC = () => {
         {activeWorkspace === 'matching' && <MatchingConfigWorkspace adminCenter={adminCenter} />}
         {activeWorkspace === 'ai' && <AiControlWorkspace adminCenter={adminCenter} />}
         {activeWorkspace === 'assessment' && <AssessmentWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'evidence' && <AdminEvidenceQueueWorkspace />}
         {activeWorkspace === 'resources' && <LearningResourcesWorkspace adminCenter={adminCenter} />}
         {activeWorkspace === 'users' && <UserDirectoryWorkspace adminCenter={adminCenter} />}
         {activeWorkspace === 'support' && <SupportQueueWorkspace adminCenter={adminCenter} />}
