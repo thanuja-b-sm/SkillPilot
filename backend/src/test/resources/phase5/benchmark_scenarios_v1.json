@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "phase5-benchmark-scenarios-v1.0",
+  "datasetVersion": "golden-2026.11",
+  "evaluationType": "SYNTHETIC_AUTOMATED",
+  "note": "Synthetic unit-test archetypes only. NOT empirical human validation data.",
+  "scenarios": [
+    { "id": "S-01-full-riasec-acad", "riasec": { "R": 50, "I": 90, "A": 20, "S": 15, "E": 25, "C": 80 }, "major": "Computer Science" },
+    { "id": "S-02-riasec-only", "riasec": { "R": 55, "I": 76, "A": 10, "S": 15, "E": 25, "C": 84 }, "major": null },
+    { "id": "S-03-acad-only", "riasec": { "R": null, "I": null, "A": 40, "S": null, "E": null, "C": 50 }, "major": "Computer Science" },
+    { "id": "S-04-elevation-999", "riasec": { "R": 50, "I": 59.99, "A": 50, "S": 50, "E": 50, "C": 50 }, "major": null },
+    { "id": "S-05-ambiguous-major", "riasec": { "R": 40, "I": 80, "A": 30, "S": 30, "E": 35, "C": 65 }, "major": "Computing" },
+    { "id": "S-06-unrelated-major", "riasec": { "R": 40, "I": 80, "A": 30, "S": 30, "E": 35, "C": 65 }, "major": "Marine Biology" }
+  ]
+}
