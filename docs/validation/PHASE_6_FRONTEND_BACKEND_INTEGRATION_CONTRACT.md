@@ -1,22 +1,25 @@
-# SkillPilot — Phase 6 Frontend-to-Backend Integration Contract (Updated Phase 6.1)
+# SkillPilot — Phase 6.4 Frontend-to-Backend Integration Contract
 
-All endpoints below **already exist** in the inspected repository. **Zero new backend endpoints required.**
+## 1. Reused Existing Endpoints (Unchanged)
+| Action | Endpoint | Auth | Notes |
+| --- | --- | --- | --- |
+| Profile | `GET/PUT /api/user/profile` | `STUDENT` | Remove frontend V5 auto-recalc on save |
+| Assessment (Phase 3) | `/api/v2/assessment/**` | `STUDENT` | Unchanged |
+| Skill Evidence (Phase 3) | `/api/v2/evidence/**` | `STUDENT` | Unchanged |
+| Evaluate all active careers | `POST /api/v2/guidance/evaluate?sortBy=` | `STUDENT` | Official explicit refresh operation |
+| List current evaluations | `GET /api/v2/guidance/careers?sortBy=&category=` | `STUDENT` | Wire `category` filter in `GuidancePage.tsx` |
+| Career detail | `GET /api/v2/guidance/careers/{careerId}` | `STUDENT` | Unchanged |
+| Career eval history | `GET /api/v2/guidance/careers/{careerId}/history` | `STUDENT` | Unchanged |
+| Admin guidance configs | `GET /api/admin/guidance/configs` | `ADMIN` | Read-only |
 
-| Screen / Action | Method & Endpoint | Auth | Response DTO / Key Fields | Nullability & Semantics | Current UI Status |
-| --- | --- | --- | --- | --- | --- |
-| Evaluate all active careers | `POST /api/v2/guidance/evaluate?sortBy=suitability` | `STUDENT` (principal) | `GuidanceEvaluationDto[]` | Explicit pull-based evaluation; `PESSIMISTIC_WRITE` lock on `users`; persists `input_snapshot_json` + SHA-256 | Integrated (`guidanceV2Api.evaluate`) |
-| List current evaluations | `GET /api/v2/guidance/careers?sortBy=&category=` | `STUDENT` (principal) | `GuidanceEvaluationDto[]` | Independent NULL-last sort; `category` filter supported at `GuidanceV2Controller.java:42` | Integrated (`category` param **unwired** in UI — wire in Phase 6) |
-| Career guidance detail | `GET /api/v2/guidance/careers/{careerId}` | `STUDENT` (principal) | `GuidanceEvaluationDto` | Returns `404` if no evaluation yet | Integrated (`guidanceV2Api.getDetail`) |
-| Evaluation history | `GET /api/v2/guidance/careers/{careerId}/history` | `STUDENT` (principal) | `GuidanceEvaluationDto[]` | Ordered newest first | Integrated (`guidanceV2Api.getHistory`) |
-| Admin guidance configs | `GET /api/admin/guidance/configs` | `ADMIN` | `GuidanceConfigDto[]` | Read-only in student flow | Integrated (`AdminGuidanceConfigWorkspace`) |
+## 2. Modified & New Endpoints (Phase 6)
+| Endpoint | Type | Purpose | Contract Summary |
+| --- | --- | --- | --- |
+| `PUT /api/user/target-career` | Modify (Additive) | Set single authoritative target | Optional `selectionSource` (`GUIDANCE_V2 \| MANUAL_CATALOGUE`) & `sourceEvaluationId`; validates active career & ownership; `PESSIMISTIC_WRITE` lock; records replaced target in `user_target_career_history` |
+| `GET /api/user/target-career` | Modify (Additive) | Get active target | Adds `selectionSource`, `sourceEvaluationId`, `updatedAt` |
+| `GET /api/user/target-career/history` | New (Read-Only) | Target change history | Returns `TargetCareerHistoryDto[]` (`selectedAt DESC`) |
+| `GET /api/v2/guidance/target/gap` | New (Read-Only) | Authoritative Gap Analysis | Returns `TargetGapAnalysisDto`: target metadata, `hasEvaluation`, `isStale`, `staleReason`, `evaluationId`, `evaluatedAt`, exact Phase 4 readiness scores/band/coverage/verificationSummary, `essentialGaps`, `supportingGaps`, `unassessedSkills`, `metSkills`. **Zero recalculation; zero second formula.** `404` if no target set |
 
-## Explicit Upstream Read Dependencies (Read-Only)
-- `Phase4GuidanceEvaluationService` reads Phase 3 student inputs **exclusively** via `Phase3StudentProfileQueryService.getEvidenceSnapshot(userId)`.
-- `ProfilePage` saves `majorFieldOfStudy` via `PUT /api/user/profile` (`UserProfileController` → `UserProfileService`), which triggers **only** legacy V5 `recalculateCareerMatches()`.
-- Legacy `TargetCareerController` (`PUT/GET /api/user/target-career`), `SkillGapService` (`GET /api/user/target-career/skill-gap`), and `RoadmapService` (`GET /api/user/roadmap`) remain completely decoupled from `/api/v2/guidance/**`.
-
-## Contract Safeguards
-- **No blended score field** exists in `GuidanceEvaluationDto`.
-- `academicAlignment.status`: `'MATCHED' | 'UNRELATED_FIELD' | 'AMBIGUOUS_FIELD' | 'STUDENT_FIELD_MISSING' | 'CAREER_EDUCATION_PROFILE_MISSING'`.
-- `readiness.band`: `'UNAVAILABLE_NO_REQUIREMENTS' | 'NO_SKILL_EVIDENCE' | 'READY' | 'APPROACHING_READY' | 'DEVELOPING' | 'EARLY_STAGE'`.
-- **Proposed backend changes:** **None.**
+## 3. Preserved Temporarily for Phase 7 Only
+- `GET /api/user/target-career/skill-gap` — kept untouched for unmodified `RoadmapService`.
+- Legacy `/api/careers/matches`, `/api/questionnaire/**`, `/api/user/interests/**`, `/api/user/skills/**` — not called by any new Phase 6 student screen.

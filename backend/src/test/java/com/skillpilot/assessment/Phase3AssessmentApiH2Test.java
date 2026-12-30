@@ -8,7 +8,6 @@ import com.skillpilot.entity.UserRole;
 import com.skillpilot.entity.assessment.AssessmentEnums;
 import com.skillpilot.repository.SkillRepository;
 import com.skillpilot.repository.UserRepository;
-import com.skillpilot.repository.UserSkillRepository;
 import com.skillpilot.repository.assessment.StudentInterestProfileRepository;
 import com.skillpilot.repository.assessment.StudentSkillEvidenceAuditRepository;
 import com.skillpilot.repository.assessment.StudentSkillEvidenceRepository;
@@ -53,7 +52,6 @@ class Phase3AssessmentApiH2Test {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private UserRepository userRepo;
     @Autowired private SkillRepository skillRepo;
-    @Autowired private UserSkillRepository legacyUserSkillRepo;
     @Autowired private StudentInterestProfileRepository profileRepo;
     @Autowired private StudentSkillEvidenceRepository evidenceRepo;
     @Autowired private StudentSkillEvidenceAuditRepository auditRepo;
@@ -264,7 +262,7 @@ class Phase3AssessmentApiH2Test {
         SecurityUser admin = createPersistedUser("p3adm", UserRole.ADMIN);
         Skill skill = pickExistingSkill();
 
-        long legacyBefore = legacyUserSkillRepo.count();
+
 
         // Reject invalid proficiency (> 5)
         mockMvc.perform(post("/api/v2/evidence")
@@ -359,8 +357,7 @@ class Phase3AssessmentApiH2Test {
                 .andExpect(jsonPath("$.isArchived").value(true));
         assertThat(queryService.getEvidenceSnapshot(student.getId()).activeSkillEvidence()).hasSize(1);
 
-        // ZERO writes to legacy user_skills
-        assertThat(legacyUserSkillRepo.count()).isEqualTo(legacyBefore);
+
     }
 
     private String findOptionIdByValue(JsonNode item, int value) {

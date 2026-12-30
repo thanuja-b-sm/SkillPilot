@@ -50,43 +50,51 @@ export const Footer: React.FC = () => {
             <h4 className="text-xs font-bold text-slate-200 uppercase tracking-wider">Platform</h4>
             <ul className="space-y-2.5 text-xs">
               <li>
-                <button 
-                  onClick={() => navigateTo('discovery')} 
+                <button
+                  onClick={() => navigateTo('assessment-v2')}
                   className="hover:text-blue-400 transition-colors cursor-pointer"
                 >
-                  Discovery
+                  Discover Yourself
                 </button>
               </li>
               <li>
-                <button 
-                  onClick={() => navigateTo('results')} 
+                <button
+                  onClick={() => navigateTo('evidence')}
                   className="hover:text-blue-400 transition-colors cursor-pointer"
                 >
-                  Career Matches
+                  Your Skills
                 </button>
               </li>
               <li>
-                <button 
-                  onClick={() => navigateTo('target-selection')} 
+                <button
+                  onClick={() => navigateTo('guidance')}
                   className="hover:text-blue-400 transition-colors cursor-pointer"
                 >
-                  My Target
+                  Explore Careers
                 </button>
               </li>
               <li>
-                <button 
-                  onClick={() => navigateTo('skill-gap')} 
+                <button
+                  onClick={() => navigateTo('target-selection')}
                   className="hover:text-blue-400 transition-colors cursor-pointer"
                 >
-                  Skill Gap
+                  Your Career Goal
                 </button>
               </li>
               <li>
-                <button 
-                  onClick={() => navigateTo('roadmap')} 
+                <button
+                  onClick={() => navigateTo('skill-gap')}
                   className="hover:text-blue-400 transition-colors cursor-pointer"
                 >
-                  Roadmap
+                  Your Progress
+                </button>
+              </li>
+              <li>
+                <button
+                  onClick={() => navigateTo('roadmap')}
+                  className="hover:text-blue-400 transition-colors cursor-pointer"
+                >
+                  Learning Plan
                 </button>
               </li>
             </ul>
@@ -113,11 +121,19 @@ export const Footer: React.FC = () => {
                 </button>
               </li>
               <li>
-                <button 
-                  onClick={() => navigateTo(userRole === 'guest' ? 'login' : 'profile')} 
+                <button
+                  onClick={() => navigateTo(userRole === 'guest' ? 'login' : 'profile')}
                   className="hover:text-blue-400 transition-colors cursor-pointer"
                 >
-                  My Profile
+                  Your Profile
+                </button>
+              </li>
+              <li>
+                <button
+                  onClick={() => navigateTo(userRole === 'guest' ? 'login' : 'support')}
+                  className="hover:text-blue-400 transition-colors cursor-pointer"
+                >
+                  Support &amp; Help
                 </button>
               </li>
               {userRole === 'admin' && (

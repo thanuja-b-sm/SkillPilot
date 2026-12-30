@@ -29,7 +29,6 @@ class RoadmapServiceTest {
     private RoadmapTaskRepository roadmapTaskRepository;
     private RoadmapActivityRepository roadmapActivityRepository;
     private UserRepository userRepository;
-    private UserSkillRepository userSkillRepository;
     private SkillRepository skillRepository;
     private SkillGapService skillGapService;
     private RoadmapGenerationEngine roadmapGenerationEngine;
@@ -48,7 +47,6 @@ class RoadmapServiceTest {
         roadmapTaskRepository = Mockito.mock(RoadmapTaskRepository.class);
         roadmapActivityRepository = Mockito.mock(RoadmapActivityRepository.class);
         userRepository = Mockito.mock(UserRepository.class);
-        userSkillRepository = Mockito.mock(UserSkillRepository.class);
         skillRepository = Mockito.mock(SkillRepository.class);
         skillGapService = Mockito.mock(SkillGapService.class);
         roadmapGenerationEngine = Mockito.mock(RoadmapGenerationEngine.class);
@@ -63,7 +61,6 @@ class RoadmapServiceTest {
                 roadmapTaskRepository,
                 roadmapActivityRepository,
                 userRepository,
-                userSkillRepository,
                 skillRepository,
                 skillGapService,
                 roadmapGenerationEngine,

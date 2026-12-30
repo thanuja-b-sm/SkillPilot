@@ -8,7 +8,6 @@ import com.skillpilot.entity.EvidenceSource;
 import com.skillpilot.entity.Skill;
 import com.skillpilot.entity.SkillPrerequisite;
 import com.skillpilot.entity.User;
-import com.skillpilot.entity.UserSkill;
 import com.skillpilot.repository.SkillPrerequisiteRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -48,6 +47,20 @@ public class SkillGapAnalysisEngine {
 
     public static final String ALGORITHM_VERSION = "Skill Gap v4.5";
 
+    /** Pure value object decoupling gap diagnostics from any legacy persistence entity. */
+    public record SkillLevelInput(
+            String skillId,
+            String skillName,
+            Integer level,
+            EvidenceSource source,
+            EvidenceConfidence confidence,
+            LocalDateTime updatedAt
+    ) {
+        public SkillLevelInput(String skillId, String skillName, Integer level) {
+            this(skillId, skillName, level, EvidenceSource.SELF_ASSESSMENT, EvidenceConfidence.MEDIUM, null);
+        }
+    }
+
     private final CareerMapper careerMapper;
     private final SkillPrerequisiteRepository prerequisiteRepository;
 
@@ -66,31 +79,23 @@ public class SkillGapAnalysisEngine {
     }
 
     public SkillGapAnalysisResponse analyze(Career career, Map<String, Integer> userSkillMap, User user) {
-        List<UserSkill> syntheticUserSkills = new ArrayList<>();
+        List<SkillLevelInput> syntheticUserSkills = new ArrayList<>();
         if (userSkillMap != null) {
             for (Map.Entry<String, Integer> entry : userSkillMap.entrySet()) {
-                Skill skill = Skill.builder().id(entry.getKey()).build();
-                UserSkill us = UserSkill.builder()
-                        .skill(skill)
-                        .level(entry.getValue())
-                        .source(EvidenceSource.SELF_ASSESSMENT)
-                        .confidence(EvidenceConfidence.MEDIUM)
-                        .user(user)
-                        .build();
-                syntheticUserSkills.add(us);
+                syntheticUserSkills.add(new SkillLevelInput(entry.getKey(), entry.getKey(), entry.getValue()));
             }
         }
         return analyze(career, syntheticUserSkills, user);
     }
 
-    public SkillGapAnalysisResponse analyze(Career career, List<UserSkill> userSkills) {
+    public SkillGapAnalysisResponse analyze(Career career, List<SkillLevelInput> userSkills) {
         return analyze(career, userSkills, null);
     }
 
     /**
-     * Primary Authoritative Entry Point for Skill Gap v4.5.
+     * Primary Authoritative Entry Point for Skill Gap analysis (backed by Phase 3 evidence).
      */
-    public SkillGapAnalysisResponse analyze(Career career, List<UserSkill> userSkills, User user) {
+    public SkillGapAnalysisResponse analyze(Career career, List<SkillLevelInput> userSkills, User user) {
         CareerResponse careerResponse = careerMapper != null ? careerMapper.toCareerResponse(career) : null;
         List<CareerSkillRequirement> requirements = career != null ? career.getRequiredSkills() : null;
 
@@ -132,14 +137,13 @@ public class SkillGapAnalysisEngine {
         }
 
         // Map user skills by skill ID
-        Map<String, UserSkill> userSkillMap = new HashMap<>();
+        Map<String, SkillLevelInput> userSkillMap = new HashMap<>();
         if (userSkills != null) {
-            for (UserSkill us : userSkills) {
-                if (us != null && us.getSkill() != null && us.getSkill().getId() != null) {
-                    // If multiple exist, choose the highest level or latest record
-                    userSkillMap.merge(us.getSkill().getId(), us, (existing, replacement) -> {
-                        int exLevel = existing.getLevel() != null ? existing.getLevel() : -1;
-                        int repLevel = replacement.getLevel() != null ? replacement.getLevel() : -1;
+            for (SkillLevelInput us : userSkills) {
+                if (us != null && us.skillId() != null) {
+                    userSkillMap.merge(us.skillId(), us, (existing, replacement) -> {
+                        int exLevel = existing.level() != null ? existing.level() : -1;
+                        int repLevel = replacement.level() != null ? replacement.level() : -1;
                         return repLevel >= exLevel ? replacement : existing;
                     });
                 }
@@ -207,9 +211,9 @@ public class SkillGapAnalysisEngine {
             boolean isEssential = Boolean.TRUE.equals(req.getIsEssential());
             double weight = isEssential ? 2.0 : 1.0;
 
-            UserSkill userSkill = userSkillMap.get(skillId);
-            boolean isAssessed = userSkill != null && userSkill.getLevel() != null;
-            Integer currentLevel = isAssessed ? clamp(userSkill.getLevel(), 0, 5) : null;
+            SkillLevelInput userSkill = userSkillMap.get(skillId);
+            boolean isAssessed = userSkill != null && userSkill.level() != null;
+            Integer currentLevel = isAssessed ? clamp(userSkill.level(), 0, 5) : null;
 
             totalOverallWeight += weight;
 
@@ -259,9 +263,9 @@ public class SkillGapAnalysisEngine {
                     evidenceState = "ASSESSED_LEVEL_" + currentLevel;
                 }
                 if (userSkill != null) {
-                    evidenceSource = userSkill.getSource() != null ? userSkill.getSource().name() : "SELF_ASSESSMENT";
-                    evidenceConfidence = userSkill.getConfidence() != null ? userSkill.getConfidence().name() : "MEDIUM";
-                    lastUpdated = userSkill.getUpdatedAt() != null ? userSkill.getUpdatedAt() : userSkill.getCreatedAt();
+                    evidenceSource = userSkill.source() != null ? userSkill.source().name() : "SELF_ASSESSMENT";
+                    evidenceConfidence = userSkill.confidence() != null ? userSkill.confidence().name() : "MEDIUM";
+                    lastUpdated = userSkill.updatedAt();
                 }
             }
 

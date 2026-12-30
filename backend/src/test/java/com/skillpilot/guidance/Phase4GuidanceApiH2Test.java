@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.skillpilot.entity.User;
 import com.skillpilot.entity.UserRole;
 import com.skillpilot.repository.UserRepository;
-import com.skillpilot.repository.UserSkillRepository;
 import com.skillpilot.repository.assessment.StudentInterestProfileRepository;
 import com.skillpilot.repository.assessment.StudentSkillEvidenceRepository;
 import com.skillpilot.repository.guidance.Phase4GuidanceEvaluationRepository;
@@ -40,7 +39,6 @@ class Phase4GuidanceApiH2Test {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private UserRepository userRepo;
-    @Autowired private UserSkillRepository legacyUserSkillRepo;
     @Autowired private StudentInterestProfileRepository interestRepo;
     @Autowired private StudentSkillEvidenceRepository evidenceRepo;
     @Autowired private Phase4GuidanceEvaluationRepository evalRepo;
@@ -75,7 +73,7 @@ class Phase4GuidanceApiH2Test {
         SecurityUser studentB = createUser("p4b", UserRole.STUDENT);
         SecurityUser admin = createUser("p4adm", UserRole.ADMIN);
 
-        long legacyBefore = legacyUserSkillRepo.count();
+
         long interestBefore = interestRepo.count();
         long evidenceBefore = evidenceRepo.count();
 
@@ -136,7 +134,7 @@ class Phase4GuidanceApiH2Test {
                 .andExpect(jsonPath("$.isActive").value(true));
 
         // Zero writes to Phase 3 or legacy tables
-        assertThat(legacyUserSkillRepo.count()).isEqualTo(legacyBefore);
+
         assertThat(interestRepo.count()).isEqualTo(interestBefore);
         assertThat(evidenceRepo.count()).isEqualTo(evidenceBefore);
     }

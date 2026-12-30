@@ -4,10 +4,16 @@ import com.skillpilot.dto.ai.*;
 import com.skillpilot.dto.response.*;
 import com.skillpilot.entity.Career;
 import com.skillpilot.entity.UserTargetCareer;
+import com.skillpilot.entity.assessment.AssessmentEnums;
+import com.skillpilot.entity.guidance.GuidanceEnums;
+import com.skillpilot.entity.guidance.Phase4GuidanceEvaluation;
 import com.skillpilot.repository.CareerRepository;
 import com.skillpilot.repository.UserTargetCareerRepository;
 import com.skillpilot.service.*;
 import com.skillpilot.service.ai.AiContextBuilder;
+import com.skillpilot.service.guidance.CareerReadinessEngine;
+import com.skillpilot.service.guidance.CareerSuitabilityEngine;
+import com.skillpilot.service.guidance.Phase4GuidanceEvaluationService;
 import com.skillpilot.service.market.MarketIntelligenceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,7 +32,7 @@ import static org.mockito.Mockito.when;
 class AiContextBuilderTest {
 
     @Mock
-    private CareerDiscoveryService careerDiscoveryService;
+    private Phase4GuidanceEvaluationService guidanceEvaluationService;
     @Mock
     private SkillGapService skillGapService;
     @Mock
@@ -46,7 +52,7 @@ class AiContextBuilderTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         contextBuilder = new AiContextBuilder(
-                careerDiscoveryService,
+                guidanceEvaluationService,
                 skillGapService,
                 roadmapService,
                 marketIntelligenceService,
@@ -57,31 +63,53 @@ class AiContextBuilderTest {
     }
 
     @Test
-    @DisplayName("Career Explanation context includes Match v5 dimension scores and no PII")
+    @DisplayName("Career Explanation context uses authoritative Phase 4 evaluation and no PII")
     void careerExplanationContextNoPii() {
-        CareerMatchResponse match = CareerMatchResponse.builder()
-                .careerId("data-analyst")
-                .careerTitle("Data Analyst")
-                .fitScore(88)
-                .fitLabel("EXCELLENT_FIT")
-                .confidence("HIGH")
-                .dimensionScores(Map.of("skills", 85.0, "interests", 90.0, "education", 80.0, "experience", 70.0, "orientation", 95.0))
-                .strengths(List.of("SQL", "Tableau"))
-                .gaps(List.of("BigQuery"))
-                .build();
+        Career career = Career.builder().id("data-analyst").title("Data Analyst").category("Data & Analytics").build();
+        Phase4GuidanceEvaluation ev = Phase4GuidanceEvaluation.builder().id("ev-1").career(career).build();
+        var suit = new CareerSuitabilityEngine.SuitabilityResult(
+                new java.math.BigDecimal("88.00"),
+                new java.math.BigDecimal("100.00"),
+                GuidanceEnums.SuitabilityConfidence.HIGH,
+                true,
+                false,
+                new CareerSuitabilityEngine.RiasecDimensionResult(new java.math.BigDecimal("90.00"), new java.math.BigDecimal("0.55"), 6, 6, "NORMALIZED_0_100", "AVAILABLE"),
+                new CareerSuitabilityEngine.WorkValuesDimensionResult(null, new java.math.BigDecimal("0.20"), 0, 6, "UNAVAILABLE"),
+                new CareerSuitabilityEngine.AcademicDimensionResult(new java.math.BigDecimal("80.00"), new java.math.BigDecimal("0.25"), GuidanceEnums.AcademicAlignmentStatus.MATCHED, "DIRECT", "MATCHED", "Computer Science"),
+                List.of(),
+                List.of(),
+                List.of(),
+                "Exploratory"
+        );
+        var met = new CareerReadinessEngine.MetSkillItem("sql", "SQL", 3, 4, true, "ev-s1", AssessmentEnums.SkillEvidenceSource.PROJECT, AssessmentEnums.VerificationStatus.UNVERIFIED, false, false, List.of(4));
+        var gap = new CareerReadinessEngine.SkillGapItem("bq", "BigQuery", 3, null, null, false, GuidanceEnums.SkillGapStatus.UNASSESSED, false, null, null, null, false, false, List.of());
+        var read = new CareerReadinessEngine.ReadinessResult(
+                new java.math.BigDecimal("85.00"),
+                new java.math.BigDecimal("50.00"),
+                GuidanceEnums.ReadinessBand.DEVELOPING,
+                new java.math.BigDecimal("50.00"),
+                1, 2, 1, 1, 1,
+                new CareerReadinessEngine.VerificationSummary(0, 0, 1, new java.math.BigDecimal("0.00"), 0, 0, 0, new java.math.BigDecimal("0.00")),
+                List.of(met),
+                List.of(gap)
+        );
+        var view = new Phase4GuidanceEvaluationService.EvaluationView(
+                ev, "Data Analyst", "Data & Analytics",
+                new Phase4GuidanceEvaluationService.EvaluationDetail(suit, read), true
+        );
 
-        when(careerDiscoveryService.getOrCalculateCurrentMatches("user-123")).thenReturn(List.of(match));
+        when(guidanceEvaluationService.getCurrentForCareer("user-123", "data-analyst")).thenReturn(view);
 
         CareerExplanationContext ctx = contextBuilder.buildCareerExplanationContext("user-123", "data-analyst");
 
         assertThat(ctx.getCareerId()).isEqualTo("data-analyst");
         assertThat(ctx.getCareerTitle()).isEqualTo("Data Analyst");
         assertThat(ctx.getFitScore()).isEqualTo(88);
-        assertThat(ctx.getFitLabel()).isEqualTo("EXCELLENT_FIT");
-        assertThat(ctx.getStrengths()).contains("SQL", "Tableau");
-        assertThat(ctx.getLimitingEvidence()).contains("BigQuery");
+        assertThat(ctx.getFitLabel()).isEqualTo("HIGH");
+        assertThat(ctx.getStrengths()).contains("SQL");
+        assertThat(ctx.getLimitingEvidence()).isEmpty();
+        assertThat(ctx.getMissingSkills()).contains("BigQuery");
 
-        // Verify PII minimization: Context contains no user email, name, phone, or password
         assertThat(ctx.toString()).doesNotContain("user@example.com");
         assertThat(ctx.toString()).doesNotContain("password");
     }

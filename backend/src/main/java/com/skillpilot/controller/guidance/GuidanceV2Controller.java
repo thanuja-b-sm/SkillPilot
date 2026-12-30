@@ -1,6 +1,7 @@
 package com.skillpilot.controller.guidance;
 
 import com.skillpilot.dto.guidance.Phase4Dtos.GuidanceEvaluationDto;
+import com.skillpilot.dto.guidance.Phase4Dtos.TargetGapAnalysisDto;
 import com.skillpilot.security.SecurityUser;
 import com.skillpilot.service.guidance.Phase4GuidanceEvaluationService;
 import lombok.RequiredArgsConstructor;
@@ -66,6 +67,17 @@ public class GuidanceV2Controller {
         return ResponseEntity.ok(evaluationService.getHistoryForCareer(user.getId(), careerId).stream()
                 .map(GuidanceEvaluationDto::from)
                 .toList());
+    }
+
+    /**
+     * Strictly read-only authoritative Gap Analysis backed by the exact persisted Phase 4 evaluation
+     * for the student's single target career. Zero recalculation; zero second readiness formula.
+     */
+    @GetMapping("/target/gap")
+    @Transactional(readOnly = true)
+    public ResponseEntity<TargetGapAnalysisDto> getTargetGap(
+            @AuthenticationPrincipal SecurityUser user) {
+        return ResponseEntity.ok(evaluationService.getTargetGapSnapshot(user.getId()));
     }
 
     /**

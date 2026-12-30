@@ -1,27 +1,54 @@
-# SkillPilot — Phase 6 Implementation Plan (Updated Phase 6.1)
+# SkillPilot — Phase 6.4 Implementation Plan & Exact File Inventory
 
-**Scope:** Frontend UX integration only (navigation, journey continuity, category filtering, accessibility, stale-snapshot prompt, feature-flag gating). **Zero DB migrations, zero scoring changes, zero Phase 3/V5/Roadmap changes, zero new AI features.**
+**Status:** READY FOR SINGLE COMPREHENSIVE IMPLEMENTATION AUTHORIZATION.
+**Baseline:** `18ae6d8` on `feat/career-guidance-redesign`, Schema `V1–V46`, config `phase4-v1.0`.
+**Exclusions:** No scoring changes, no Phase 3 changes, no Roadmap redesign (Phase 7), no unapproved DB resets.
 
-## 1. Execution Sequence
-1. **Navigation & Feature-Flag Gating (`Header.tsx`):** expose `/assessment-v2`, `/evidence`, and `/guidance` in desktop, tablet, and mobile navigation behind an explicit env/config flag (default enabled in local/QA), preserving legacy `/discovery` and `/results`.
-2. **Post-Completion Journey CTAs (`ProgressiveAssessmentPage.tsx`, `SkillEvidencePage.tsx`):** add direct navigation links to `/evidence` and `/guidance` upon assessment completion and from the evidence portfolio — zero changes to assessment scoring, consent, CRUD, or verification logic.
-3. **Guidance Filtering, Stale-Prompt & Accessibility (`GuidancePage.tsx`, `helpers.ts`):**
-   - Wire existing `category` filter query param (`GET /api/v2/guidance/careers?category=...`).
-   - Add concise pull-based refresh notice explaining that changes in `/profile`, `/assessment-v2`, or `/evidence` require clicking **Run Evaluation**.
-   - Add accessible summary table alternative + ARIA labels alongside the 2×2 SVG scatter plot.
-   - Add clear coexistence note distinguishing V2 `/guidance` from legacy V5 `/results` (and `Target`/`Gap`/`Roadmap`).
-4. **Tests:** extend `frontend/src/__tests__/guidanceV2.test.ts` and `frontend/e2e/phase4-guidance.spec.ts` to verify navigation links, category filter, NULL/partial badges, stale-refresh guidance, accessibility table, and mobile responsive layout.
+---
 
-## 2. Files Planned to Change (Phase 6 Implementation Only)
-- `frontend/src/components/Header.tsx`
-- `frontend/src/features/guidance-v2/GuidancePage.tsx`
-- `frontend/src/features/guidance-v2/helpers.ts`
-- `frontend/src/features/assessment-v2/ProgressiveAssessmentPage.tsx` *(CTA link only)*
-- `frontend/src/features/assessment-v2/SkillEvidencePage.tsx` *(CTA link only)*
-- `frontend/src/__tests__/guidanceV2.test.ts`
-- `frontend/e2e/phase4-guidance.spec.ts`
+## Stage 6.A — `V47` Target Provenance, History & Read-Only Gap Snapshot API
+| File | Status | Purpose / Planned Change |
+| --- | --- | --- |
+| `backend/src/main/resources/db/migration/V47__authoritative_target_provenance_and_history.sql` | New | Add `selection_source`, `source_evaluation_id`, `updated_at` to `user_target_careers`; create `user_target_career_history` (`VARCHAR(36)`/`VARCHAR(64)`/`TIMESTAMP`) |
+| `backend/src/main/java/com/skillpilot/config/FlywayMigrationSafetyConfiguration.java` | Existing | Bump `LATEST_SCHEMA_VERSION` `"46"` → `"47"` |
+| `backend/src/main/java/com/skillpilot/entity/UserTargetCareer.java` | Existing | Map `selectionSource`, `sourceEvaluationId`, `updatedAt` |
+| `backend/src/main/java/com/skillpilot/entity/UserTargetCareerHistory.java` | New | JPA entity for target-change history |
+| `backend/src/main/java/com/skillpilot/repository/UserTargetCareerHistoryRepository.java` | New | `findByUserIdOrderBySelectedAtDesc` |
+| `backend/src/main/java/com/skillpilot/dto/request/TargetCareerRequest.java` | Existing | Add optional `selectionSource`, `sourceEvaluationId` |
+| `backend/src/main/java/com/skillpilot/dto/response/TargetCareerResponse.java` | Existing | Add `selectionSource`, `sourceEvaluationId`, `updatedAt` |
+| `backend/src/main/java/com/skillpilot/service/TargetCareerService.java` | Existing | Lock `users` row, validate evaluation ownership + career match, archive previous row to history, upsert single active target |
+| `backend/src/main/java/com/skillpilot/controller/TargetCareerController.java` | Existing | Add `GET /api/user/target-career/history` |
+| `backend/src/main/java/com/skillpilot/dto/guidance/Phase4Dtos.java` | Existing | Add `TargetGapAnalysisDto` & `TargetCareerHistoryDto` |
+| `backend/src/main/java/com/skillpilot/service/guidance/Phase4GuidanceEvaluationService.java` | Existing | Add read-only `computeCurrentInputHash(...)` helper + `getTargetGapSnapshot(userId)` reusing exact `detailJson` |
+| `backend/src/main/java/com/skillpilot/controller/guidance/GuidanceV2Controller.java` | Existing | Add `GET /api/v2/guidance/target/gap` |
 
-## 3. Explicit Exclusions (Deferred / Out of Scope)
-- No backend scoring, controller, or entity changes; no Flyway migrations; no live DB mutations.
-- No cutover of `TargetCareerSelectionPage`, `SkillGapService`, or `RoadmapService` to Phase 3/4 data (deferred to post-Phase 6 / Phase 7).
-- No AI/ML additions.
+## Stage 6.B — Unified Navigation, Shared Badges & Profile Decoupling
+| File | Status | Purpose / Planned Change |
+| --- | --- | --- |
+| `frontend/src/components/Header.tsx` | Existing | Replace legacy nav links with `Profile → Assessment → Evidence → Guidance → My Target → Gap Analysis → Roadmap` (desktop, tablet, mobile) |
+| `frontend/src/components/shared/GuidanceBadges.tsx` | New | Reusable NULL-safe `ScoreBadge`, `ConfidencePill`, `ReadinessBandBadge`, `VerificationChips`, `StaleEvaluationBanner` |
+| `frontend/src/pages/ProfilePage.tsx` | Existing | Remove background V5 `recalculateCareerMatches()` calls; add link to refresh `/guidance` |
+| `frontend/src/features/assessment-v2/ProgressiveAssessmentPage.tsx` | Existing | Add post-completion CTAs to `/evidence` and `/guidance` |
+| `frontend/src/features/assessment-v2/SkillEvidencePage.tsx` | Existing | Add CTA to `/guidance` |
+
+## Stage 6.C — Guidance UX, Target Selection & Gap Analysis Rebuild
+| File | Status | Purpose / Planned Change |
+| --- | --- | --- |
+| `frontend/src/features/guidance-v2/api.ts`, `types.ts`, `helpers.ts`, `GuidancePage.tsx` | Existing | Wire `category` filter, accessible table alternative for 2×2 SVG scatter plot, **Set as Target** CTA (passes `sourceEvaluationId`), stale banner, link to `/skill-gap` |
+| `frontend/src/api/target.api.ts`, `frontend/src/features/target/useTargetCareer.ts` | Existing | Support `selectionSource`, `sourceEvaluationId`, and `getHistory()` |
+| `frontend/src/pages/TargetCareerSelectionPage.tsx` | Existing | Rebuild against `/api/v2/guidance/careers` + `/api/user/target-career/history` (remove `useCareerMatches()` legacy V5 dependency) |
+| `frontend/src/api/gap.api.ts`, `frontend/src/features/gap/useSkillGap.ts` | Existing | Switch to `GET /api/v2/guidance/target/gap` + explicit `POST /api/v2/guidance/evaluate` refresh |
+| `frontend/src/pages/SkillGapAnalysisPage.tsx` | Existing | Rebuild around exact Phase 4 snapshot: **Essential Gaps**, **Supporting Gaps**, **Unassessed Skills**, **Met Benchmarks**, **Missing Requirements**, stale banner |
+
+## Stage 6.D — Legacy Superseded Notices & Verification
+| File | Status | Purpose / Planned Change |
+| --- | --- | --- |
+| `frontend/src/pages/CareerDiscoveryPage.tsx`, `QuestionnairePage.tsx`, `CareerResultsPage.tsx` | Existing | Display clear read-only "Superseded" banner on direct URL visits linking to `/assessment-v2` / `/guidance` |
+| `backend/src/test/java/com/skillpilot/guidance/Phase6TargetGapH2Test.java` | New | Backend H2 tests for `V47`, target locking/history/ownership, read-only gap snapshot, stale hash detection, zero-req NULL readiness |
+| `frontend/src/__tests__/guidanceV2.test.ts` | Existing | Extend for category filter, badges, stale state, unassessed buckets |
+| `frontend/e2e/phase4-guidance.spec.ts` | Existing | Extend Playwright E2E for full `Profile → Assessment → Evidence → Guidance → Target → Gap` journey |
+
+## Verification Gates
+- **Gate A:** Backend `mvnw.cmd -B test` + MySQL 8 disposable `V46 → V47` test.
+- **Gate B:** Frontend `npm run lint`, `npm test`, `npm run build`.
+- **Gate C:** Full Playwright E2E on isolated `skillpilot_e2e` at `V47`.

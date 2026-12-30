@@ -144,6 +144,36 @@ export interface GuidanceEvaluationDto {
   readiness: ReadinessResult;
 }
 
+export interface TargetGapAnalysisDto {
+  careerId: string;
+  careerTitle: string;
+  category: string;
+  selectionSource: string;
+  sourceEvaluationId: string | null;
+  targetSelectedAt: string;
+  hasEvaluation: boolean;
+  isStale: boolean;
+  staleReason: string | null;
+  evaluationId: string | null;
+  evaluatedAt: string | null;
+  configVersion: string | null;
+  readinessVersion: string | null;
+  readinessScore: number | null;
+  conservativeFulfillmentScore: number | null;
+  readinessBand: ReadinessBand | null;
+  skillCoveragePct: number | null;
+  verificationSummary: VerificationSummary | null;
+  totalRequiredSkillsCount: number;
+  essentialTotalCount: number;
+  essentialMetCount: number;
+  metSkillsCount: number;
+  essentialGaps: SkillGapItem[];
+  supportingGaps: SkillGapItem[];
+  unassessedSkills: SkillGapItem[];
+  metSkills: MetSkillItem[];
+  snapshotChecksumValid: boolean;
+}
+
 export interface GuidanceConfigDto {
   id: string;
   configVersion: string;

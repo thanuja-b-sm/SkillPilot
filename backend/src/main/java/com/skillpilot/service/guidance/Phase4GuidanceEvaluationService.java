@@ -3,6 +3,7 @@ package com.skillpilot.service.guidance;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.skillpilot.entity.Career;
 import com.skillpilot.entity.User;
+import com.skillpilot.entity.UserTargetCareer;
 import com.skillpilot.entity.assessment.StudentInterestProfile;
 import com.skillpilot.entity.guidance.*;
 import com.skillpilot.entity.okb.CareerRiasecProfile;
@@ -12,6 +13,7 @@ import com.skillpilot.exception.ResourceNotFoundException;
 import com.skillpilot.repository.CareerEducationProfileRepository;
 import com.skillpilot.repository.CareerRepository;
 import com.skillpilot.repository.UserRepository;
+import com.skillpilot.repository.UserTargetCareerRepository;
 import com.skillpilot.repository.assessment.StudentInterestProfileRepository;
 import com.skillpilot.repository.guidance.CareerWorkValueProfileRepository;
 import com.skillpilot.repository.guidance.Phase4GuidanceEvaluationRepository;
@@ -40,6 +42,7 @@ import java.util.*;
 public class Phase4GuidanceEvaluationService {
 
     private final UserRepository userRepo;
+    private final UserTargetCareerRepository userTargetCareerRepo;
     private final CareerRepository careerRepo;
     private final CareerEducationProfileRepository educationProfileRepo;
     private final CareerRiasecProfileRepository careerRiasecRepo;
@@ -169,25 +172,8 @@ public class Phase4GuidanceEvaluationService {
             reqFingerprintObj.put("educationProfiles", eduInputs);
             var reqSnap = snapshotSerializer.serialize(reqFingerprintObj);
 
-            Map<String, Object> inputSnapshotObj = new LinkedHashMap<>();
-            inputSnapshotObj.put("configVersion", config.getConfigVersion());
-            inputSnapshotObj.put("suitabilityVersion", config.getSuitabilityVersion());
-            inputSnapshotObj.put("readinessVersion", config.getReadinessVersion());
-            inputSnapshotObj.put("academicAliasVersion", config.getAcademicAliasVersion());
-            inputSnapshotObj.put("riasecWeight", config.getRiasecWeight());
-            inputSnapshotObj.put("workValuesWeight", config.getWorkValuesWeight());
-            inputSnapshotObj.put("academicWeight", config.getAcademicWeight());
-            inputSnapshotObj.put("riasecWeightFloor", config.getRiasecWeightFloor());
-            inputSnapshotObj.put("elevationWarningSpreadThreshold", config.getElevationWarningSpreadThreshold());
-            inputSnapshotObj.put("essentialSkillMultiplier", config.getEssentialSkillMultiplier());
-            inputSnapshotObj.put("careerId", career.getId());
-            inputSnapshotObj.put("careerSkillRequirements", skillReqs);
-            inputSnapshotObj.put("careerEducationProfiles", eduInputs);
-            inputSnapshotObj.put("careerRiasecProfile", riasecInput);
-            inputSnapshotObj.put("careerWorkValues", approvedWorkValues);
-            inputSnapshotObj.put("studentAcademicProfile", studentSnap.academicProfile());
-            inputSnapshotObj.put("studentInterestProfile", studentSnap.latestInterestProfile());
-            inputSnapshotObj.put("studentActiveSkillEvidence", studentSnap.activeSkillEvidence());
+            Map<String, Object> inputSnapshotObj = buildInputSnapshotPayload(
+                    config, career.getId(), skillReqs, eduInputs, riasecInput, approvedWorkValues, studentSnap);
             var inputSnap = snapshotSerializer.serialize(inputSnapshotObj);
 
             EvaluationDetail detail = new EvaluationDetail(suitRes, readRes);
@@ -254,6 +240,183 @@ public class Phase4GuidanceEvaluationService {
         return evaluationRepo.findByUserIdAndCareerIdOrderByCreatedAtDesc(userId, careerId).stream()
                 .map(this::toView)
                 .toList();
+    }
+
+    /**
+     * Strictly read-only authoritative Gap Analysis for the student's single target career.
+     * Reuses the exact persisted Phase 4 evaluation output; NEVER recalculates readiness.
+     */
+    @Transactional(readOnly = true)
+    public com.skillpilot.dto.guidance.Phase4Dtos.TargetGapAnalysisDto getTargetGapSnapshot(String userId) {
+        UserTargetCareer target = userTargetCareerRepo.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("TargetCareer", "userId", userId));
+        Career career = target.getCareer();
+
+        Optional<Phase4GuidanceEvaluation> evalOpt =
+                evaluationRepo.findFirstByUserIdAndCareerIdAndIsCurrentTrue(userId, career.getId());
+
+        if (evalOpt.isEmpty()) {
+            return new com.skillpilot.dto.guidance.Phase4Dtos.TargetGapAnalysisDto(
+                    career.getId(),
+                    career.getTitle(),
+                    career.getCategory(),
+                    target.getSelectionSource(),
+                    target.getSourceEvaluationId(),
+                    target.getSelectedAt(),
+                    false,
+                    true,
+                    "NO_EVALUATION_YET",
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    0,
+                    0,
+                    0,
+                    0,
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    false
+            );
+        }
+
+        EvaluationView view = toView(evalOpt.get());
+        Phase4GuidanceEvaluation ev = view.entity();
+        CareerReadinessEngine.ReadinessResult r = view.detail().readiness();
+
+        // Deterministic read-only stale detection using the exact same canonical snapshot hash
+        boolean isStale = false;
+        String staleReason = null;
+        try {
+            Phase4ScoringConfiguration activeConfig = getActiveConfig();
+            Phase3StudentProfileQueryService.Phase3StudentEvidenceSnapshot studentSnap =
+                    phase3QueryService.getEvidenceSnapshot(userId);
+            List<CareerReadinessEngine.SkillRequirementInput> skillReqs = career.getRequiredSkills().stream()
+                    .filter(req -> req != null && req.getSkill() != null)
+                    .sorted(Comparator.comparing(req -> req.getSkill().getId()))
+                    .map(req -> new CareerReadinessEngine.SkillRequirementInput(
+                            req.getSkill().getId(),
+                            req.getSkill().getName() != null ? req.getSkill().getName() : req.getSkill().getId(),
+                            req.getRequiredLevel() != null ? req.getRequiredLevel() : 1,
+                            Boolean.TRUE.equals(req.getIsEssential())))
+                    .toList();
+            List<CareerSuitabilityEngine.CareerEducationInput> eduInputs =
+                    educationProfileRepo.findByCareerId(career.getId()).stream()
+                            .sorted(Comparator.comparing(e -> e.getFieldOfStudy() != null ? e.getFieldOfStudy() : ""))
+                            .map(e -> new CareerSuitabilityEngine.CareerEducationInput(
+                                    e.getFieldOfStudy(),
+                                    e.getRelevanceTier(),
+                                    e.getRelevanceScore() != null ? e.getRelevanceScore() : 0.0))
+                            .toList();
+            CareerRiasecProfile approvedRiasec = careerRiasecRepo
+                    .findByCareerIdAndIsCurrentTrueAndReviewStatus(career.getId(), OkbEnums.ReviewStatus.APPROVED)
+                    .orElse(null);
+            CareerSuitabilityEngine.CareerRiasecInput riasecInput = null;
+            if (approvedRiasec != null) {
+                Map<String, BigDecimal> rawMap = new LinkedHashMap<>();
+                rawMap.put("R", approvedRiasec.getRScore());
+                rawMap.put("I", approvedRiasec.getIScore());
+                rawMap.put("A", approvedRiasec.getAScore());
+                rawMap.put("S", approvedRiasec.getSScore());
+                rawMap.put("E", approvedRiasec.getEScore());
+                rawMap.put("C", approvedRiasec.getCScore());
+                riasecInput = new CareerSuitabilityEngine.CareerRiasecInput(
+                        approvedRiasec.getId(), "NORMALIZED_0_100", rawMap);
+            }
+            Map<String, BigDecimal> approvedWorkValues = new LinkedHashMap<>();
+            for (CareerWorkValueProfile row : workValueRepo.findByCareerIdAndReviewStatusOrderByValueCodeAsc(
+                    career.getId(), GuidanceEnums.WorkValueReviewStatus.APPROVED)) {
+                approvedWorkValues.put(row.getValueCode(), row.getTargetScore());
+            }
+            var currentHashSnap = snapshotSerializer.serialize(buildInputSnapshotPayload(
+                    activeConfig, career.getId(), skillReqs, eduInputs, riasecInput, approvedWorkValues, studentSnap));
+            if (!Objects.equals(currentHashSnap.sha256Hex(), ev.getInputSnapshotSha256())) {
+                isStale = true;
+                staleReason = "INPUTS_CHANGED_SINCE_EVALUATION";
+            }
+        } catch (Exception ex) {
+            isStale = true;
+            staleReason = "STALE_CHECK_FAILED";
+        }
+
+        List<CareerReadinessEngine.SkillGapItem> allGaps = r.gaps() != null ? r.gaps() : List.of();
+        List<CareerReadinessEngine.SkillGapItem> unassessed = allGaps.stream()
+                .filter(g -> g.status() == GuidanceEnums.SkillGapStatus.UNASSESSED)
+                .toList();
+        List<CareerReadinessEngine.SkillGapItem> essentialGaps = allGaps.stream()
+                .filter(g -> g.status() != GuidanceEnums.SkillGapStatus.UNASSESSED && g.isEssential())
+                .toList();
+        List<CareerReadinessEngine.SkillGapItem> supportingGaps = allGaps.stream()
+                .filter(g -> g.status() != GuidanceEnums.SkillGapStatus.UNASSESSED && !g.isEssential())
+                .toList();
+
+        return new com.skillpilot.dto.guidance.Phase4Dtos.TargetGapAnalysisDto(
+                career.getId(),
+                career.getTitle(),
+                career.getCategory(),
+                target.getSelectionSource(),
+                target.getSourceEvaluationId(),
+                target.getSelectedAt(),
+                true,
+                isStale,
+                staleReason,
+                ev.getId(),
+                ev.getCreatedAt(),
+                ev.getConfigVersion(),
+                ev.getReadinessVersion(),
+                r.readinessScore(),
+                r.conservativeFulfillmentScore(),
+                r.band(),
+                r.skillCoveragePct(),
+                r.verificationSummary(),
+                r.totalRequiredSkillsCount(),
+                r.essentialTotalCount(),
+                r.essentialMetCount(),
+                r.metSkillsCount(),
+                essentialGaps,
+                supportingGaps,
+                unassessed,
+                r.metSkills() != null ? r.metSkills() : List.of(),
+                view.snapshotChecksumValid()
+        );
+    }
+
+    private Map<String, Object> buildInputSnapshotPayload(
+            Phase4ScoringConfiguration config,
+            String careerId,
+            List<CareerReadinessEngine.SkillRequirementInput> skillReqs,
+            List<CareerSuitabilityEngine.CareerEducationInput> eduInputs,
+            CareerSuitabilityEngine.CareerRiasecInput riasecInput,
+            Map<String, BigDecimal> approvedWorkValues,
+            Phase3StudentProfileQueryService.Phase3StudentEvidenceSnapshot studentSnap
+    ) {
+        Map<String, Object> inputSnapshotObj = new LinkedHashMap<>();
+        inputSnapshotObj.put("configVersion", config.getConfigVersion());
+        inputSnapshotObj.put("suitabilityVersion", config.getSuitabilityVersion());
+        inputSnapshotObj.put("readinessVersion", config.getReadinessVersion());
+        inputSnapshotObj.put("academicAliasVersion", config.getAcademicAliasVersion());
+        inputSnapshotObj.put("riasecWeight", config.getRiasecWeight());
+        inputSnapshotObj.put("workValuesWeight", config.getWorkValuesWeight());
+        inputSnapshotObj.put("academicWeight", config.getAcademicWeight());
+        inputSnapshotObj.put("riasecWeightFloor", config.getRiasecWeightFloor());
+        inputSnapshotObj.put("elevationWarningSpreadThreshold", config.getElevationWarningSpreadThreshold());
+        inputSnapshotObj.put("essentialSkillMultiplier", config.getEssentialSkillMultiplier());
+        inputSnapshotObj.put("careerId", careerId);
+        inputSnapshotObj.put("careerSkillRequirements", skillReqs);
+        inputSnapshotObj.put("careerEducationProfiles", eduInputs);
+        inputSnapshotObj.put("careerRiasecProfile", riasecInput);
+        inputSnapshotObj.put("careerWorkValues", approvedWorkValues);
+        inputSnapshotObj.put("studentAcademicProfile", studentSnap.academicProfile());
+        inputSnapshotObj.put("studentInterestProfile", studentSnap.latestInterestProfile());
+        inputSnapshotObj.put("studentActiveSkillEvidence", studentSnap.activeSkillEvidence());
+        return inputSnapshotObj;
     }
 
     @Transactional(readOnly = true)

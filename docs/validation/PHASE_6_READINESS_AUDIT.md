@@ -1,25 +1,23 @@
-# SkillPilot — Phase 6 Readiness Audit (Updated Phase 6.1)
+# SkillPilot — Phase 6 Readiness Audit (Phase 6.2 Architecture Reset)
 
-**Branch:** `feat/career-guidance-redesign` @ `4023af4` (uncommitted Phase 4 + Phase 5 work preserved)  
-**Baseline:** Schema `V46`, active dataset `golden-2026.11` (`28` active ICT careers, `48` canonical skills, `179` requirements, `21` approved RIASEC profiles, `12` education profiles, `0` work-value profiles), active config `phase4-v1.0`.  
-**Mode:** Read-only audit & documentation only — zero application code, test, or DB changes.  
-**Full Input-to-Outcome Trace:** See [`PHASE_6_STUDENT_INPUT_AND_OUTCOME_TRACE.md`](PHASE_6_STUDENT_INPUT_AND_OUTCOME_TRACE.md).
+**Branch:** `feat/career-guidance-redesign` @ `18ae6d8` (Phase 4 `100f128`, Phase 5 `e57e624`, Phase 6.1 `18ae6d8`)  
+**Baseline:** Schema `V46`, active dataset `golden-2026.11` (`28` active ICT careers, `48` canonical skills, `179` requirements, `21` approved RIASEC profiles, `12` education profiles, `0` work-value profiles), config `phase4-v1.0`.  
+**Companion Docs:**
+- [`PHASE_6_TARGET_ARCHITECTURE.md`](PHASE_6_TARGET_ARCHITECTURE.md)
+- [`PHASE_6_LEGACY_RETIREMENT_AND_MIGRATION_PLAN.md`](PHASE_6_LEGACY_RETIREMENT_AND_MIGRATION_PLAN.md)
+- [`PHASE_6_TARGET_AND_GAP_INTEGRATION_SPEC.md`](PHASE_6_TARGET_AND_GAP_INTEGRATION_SPEC.md)
+- [`PHASE_6_STUDENT_INPUT_AND_OUTCOME_TRACE.md`](PHASE_6_STUDENT_INPUT_AND_OUTCOME_TRACE.md)
 
 ---
 
-## 1. Verified Student-Facing Architecture
-- **Routes (`frontend/src/App.tsx`):** lazy-loaded `HomePage`, `RegistrationPage`, `LoginPage`, `ProfilePage`, `CareerDiscoveryPage`, `QuestionnairePage`, `CareerResultsPage` (legacy V5), `TargetCareerSelectionPage`, `SkillGapAnalysisPage`, `RoadmapPage`, `SupportPage`, `ProgressiveAssessmentPage` (`/assessment-v2`), `SkillEvidencePage` (`/evidence`), `GuidancePage` (`/guidance`), `AdminDashboardPage` (`/admin`).
-- **Protected routes (`App.tsx:41`):** `['profile', 'skill-gap', 'roadmap', 'target-selection', 'support', 'assessment-v2', 'evidence', 'guidance']`.
-- **Two decoupled pipelines confirmed:**
-  - **Legacy V5:** `ProfilePage` + `CareerDiscoveryPage` + `QuestionnairePage` → `CareerMatchingEngineV5` → `CareerResultsPage` → `TargetCareerSelectionPage` → `SkillGapService` → `RoadmapService` (reads `user_skills` & `user_target_careers`).
-  - **Phase 3/4 V2:** `ProfilePage.majorFieldOfStudy` + `/assessment-v2` + `/evidence` → `Phase3StudentProfileQueryService` (read-only) → `Phase4GuidanceEvaluationService` → `/guidance` (explicit pull-based `POST /api/v2/guidance/evaluate`).
+## 1. Confirmed Architectural Reset Findings (Source-Verified)
+1. **Two competing recommendation/skill pipelines:** Legacy V5 (`CareerDiscoveryService`, `CareerMatchingEngineV5`, `user_skills`, `questionnaire`) runs in parallel with Phase 3/4 (`Phase3StudentProfileQueryService`, `Phase4GuidanceEvaluationService`).
+2. **Duplicate readiness formula (`SkillGapAnalysisEngine.java`):** `SkillGapService` computes **Skill Gap v4.5** from legacy `user_skills` and returns `readinessScore: 0` when a career has `0` requirements — directly contradicting Phase 4's `NULL` / `UNAVAILABLE_NO_REQUIREMENTS` invariant.
+3. **Target persistence (`UserTargetCareer.java`):** Already enforces **1 active row per student** via `@OneToOne(unique = true)` on `user_id`, **but** lacks `selection_source`, `source_evaluation_id`, `updated_at`, and a target-change history table.
+4. **Navigation gap (`Header.tsx`):** Desktop, tablet, and mobile menus still link only to legacy `discovery` and `results`, hiding `/assessment-v2`, `/evidence`, and `/guidance`.
+5. **Unwired category filter (`GuidanceV2Controller.java:42`):** Backend already supports `category` filtering, not yet exposed in `GuidancePage.tsx`.
+6. **Pull-based evaluation:** Profile/assessment/evidence updates do **not** trigger `POST /api/v2/guidance/evaluate`; students must be clearly prompted to refresh stale evaluations.
+7. **Catalogue data gaps (`NON_BLOCKING`):** `3` published careers have `0` active skill requirements (`database-administrator`, `database-architect`, `information-security-engineer`), `7` core careers lack approved RIASEC profiles, `16` new careers lack education profiles, and `0/28` have work-value profiles.
 
-## 2. Verified Gaps & Risks
-1. **Navigation disconnect (`Header.tsx`, `IMPORTANT`):** Desktop, tablet, and mobile menus link **only** to legacy `discovery` and `results`. Students cannot discover `/assessment-v2`, `/evidence`, or `/guidance` from top navigation.
-2. **Legacy vs. V2 coexistence ambiguity (`IMPORTANT`):** No clear notice distinguishing legacy V5 `/results` (and `Target`/`Gap`/`Roadmap`, which still read `user_skills`) from independent V2 `/guidance` (`suitability-v1`, `readiness-v1`).
-3. **Stale-evaluation UX (`IMPORTANT`):** Saving `ProfilePage`, completing `/assessment-v2`, or updating `/evidence` does **not** auto-run `POST /api/v2/guidance/evaluate`; students must be prompted to re-evaluate on `/guidance`.
-4. **Guidance filtering & accessibility (`IMPORTANT`):** `GuidanceV2Controller.java:42` supports `category` filtering, not yet exposed in `GuidancePage.tsx`; the 2×2 SVG scatter plot needs an accessible table alternative.
-5. **Data coverage honesty (`NON_BLOCKING`):** `3` published careers (`database-administrator`, `database-architect`, `information-security-engineer`) have `0` active skill requirements; `7` core careers lack approved RIASEC profiles; `16` new careers lack education profiles; `0/28` have work-value profiles.
-
-## 3. Readiness Verdict
-**READY FOR PHASE 6 IMPLEMENTATION (SUBJECT TO OWNER APPROVAL).** All backend APIs and core frontend modules exist and pass `363` backend + `55` frontend + `20` Python + `12/12` Playwright tests. **Zero new Flyway migrations or scoring changes required.**
+## 2. Readiness Verdict
+**READY FOR FINAL PHASE 6 IMPLEMENTATION PROMPT (pending owner approval of `V47` migration & legacy nav retirement).** All foundational Phase 3 and Phase 4 engines exist and are tested green (`363` backend, `55` frontend, `20` Python, `12/12` Playwright).

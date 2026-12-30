@@ -23,8 +23,6 @@ public class SkillService {
     private final SkillCategoryRepository categoryRepository;
     private final CareerSkillRequirementRepository requirementRepository;
     private final QuestionSkillMappingRepository mappingRepository;
-    private final UserCareerInterestRepository userCareerInterestRepository;
-    private final UserSkillRepository userSkillRepository;
 
     @Transactional(readOnly = true)
     public List<RelevantSkillResponse> getRelevantSkills(List<String> careerIds, String userId) {
@@ -53,17 +51,6 @@ public class SkillService {
         } else if (request != null && request.getCareerIds() != null && !request.getCareerIds().isEmpty()) {
             for (String cId : request.getCareerIds()) {
                 careerWeights.put(cId, 1.0);
-            }
-        } else if (userId != null && !userId.isBlank()) {
-            List<UserCareerInterest> savedInterests = userCareerInterestRepository.findByUserId(userId);
-            for (UserCareerInterest uci : savedInterests) {
-                if (uci.getCareer() != null && Boolean.TRUE.equals(uci.getCareer().getIsActive())) {
-                    if (uci.getPreference() == CareerPreference.INTERESTED) {
-                        careerWeights.put(uci.getCareer().getId(), 1.0);
-                    } else if (uci.getPreference() == CareerPreference.MAYBE) {
-                        careerWeights.put(uci.getCareer().getId(), 0.5);
-                    }
-                }
             }
         }
 
@@ -94,16 +81,7 @@ public class SkillService {
             return Collections.emptyList();
         }
 
-        // Fetch user's existing ratings if authenticated
         Map<String, Integer> userSkillLevels = new HashMap<>();
-        if (userId != null && !userId.isBlank()) {
-            List<UserSkill> userSkills = userSkillRepository.findByUserId(userId);
-            for (UserSkill us : userSkills) {
-                if (us.getSkill() != null) {
-                    userSkillLevels.put(us.getSkill().getId(), us.getLevel());
-                }
-            }
-        }
 
         List<RelevantSkillResponse> candidates = new ArrayList<>();
 

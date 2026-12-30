@@ -274,13 +274,8 @@ class SkillGapAnalysisEngineTest {
                 .build();
 
         LocalDateTime now = LocalDateTime.now();
-        UserSkill userSkill = UserSkill.builder()
-                .skill(py)
-                .level(3)
-                .source(EvidenceSource.IMPORTED)
-                .confidence(EvidenceConfidence.HIGH)
-                .updatedAt(now)
-                .build();
+        var userSkill = new SkillGapAnalysisEngine.SkillLevelInput(
+                py.getId(), py.getName(), 3, EvidenceSource.IMPORTED, EvidenceConfidence.HIGH, now);
 
         SkillGapAnalysisResponse result = engine.analyze(career, List.of(userSkill));
         SkillRequirementGapResponse req = result.getRequirements().get(0);

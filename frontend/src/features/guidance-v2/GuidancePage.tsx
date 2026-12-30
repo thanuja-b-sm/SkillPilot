@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { guidanceV2Api } from './api';
+import { targetCareerApi } from '../../api/target.api';
 import type { GuidanceEvaluationDto, GuidanceSortBy } from './types';
 import { formatScore, partitionScatterPoints, READINESS_BAND_META, sortGuidanceResults } from './helpers';
 import {
@@ -12,6 +13,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Target,
   X,
 } from 'lucide-react';
 
@@ -19,10 +21,16 @@ export const GuidancePage: React.FC = () => {
   const { userRole, navigateTo, showToast } = useApp();
 
   const [items, setItems] = useState<GuidanceEvaluationDto[]>([]);
+  const [allCategories, setAllCategories] = useState<string[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [sortBy, setSortBy] = useState<GuidanceSortBy>('suitability');
+  const [visibleCount, setVisibleCount] = useState<number>(3);
   const [loading, setLoading] = useState(true);
   const [evaluating, setEvaluating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [currentTargetCareerId, setCurrentTargetCareerId] = useState<string | null>(null);
+  const [settingTargetId, setSettingTargetId] = useState<string | null>(null);
 
   const [selectedCareerId, setSelectedCareerId] = useState<string | null>(null);
   const [history, setHistory] = useState<GuidanceEvaluationDto[]>([]);
@@ -36,18 +44,43 @@ export const GuidancePage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const list = await guidanceV2Api.listCareers(sortBy);
+      const list = await guidanceV2Api.listCareers(sortBy, selectedCategory || undefined);
       setItems(list);
+      if (!selectedCategory) {
+        const cats = Array.from(new Set(list.map(i => i.category).filter(Boolean))).sort();
+        setAllCategories(cats);
+      }
+      targetCareerApi
+        .getTarget()
+        .then(t => setCurrentTargetCareerId(t?.careerId ?? null))
+        .catch(() => setCurrentTargetCareerId(null));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load career guidance.');
     } finally {
       setLoading(false);
     }
-  }, [userRole, sortBy]);
+  }, [userRole, sortBy, selectedCategory]);
 
   useEffect(() => {
     loadCurrent();
   }, [loadCurrent]);
+
+  const handleSetTarget = async (item: GuidanceEvaluationDto) => {
+    setSettingTargetId(item.careerId);
+    try {
+      await targetCareerApi.setTarget(item.careerId, {
+        selectionSource: 'GUIDANCE_V2',
+        sourceEvaluationId: item.evaluationId,
+      });
+      setCurrentTargetCareerId(item.careerId);
+      showToast(`"${item.careerTitle}" is now your career goal!`, 'success');
+      navigateTo('target-selection');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'We could not save your career goal. Please try again.', 'error');
+    } finally {
+      setSettingTargetId(null);
+    }
+  };
 
   const handleEvaluate = async () => {
     setEvaluating(true);
@@ -77,6 +110,8 @@ export const GuidancePage: React.FC = () => {
   };
 
   const sortedItems = useMemo(() => sortGuidanceResults(items, sortBy), [items, sortBy]);
+  const displayedItems = useMemo(() => sortedItems.slice(0, visibleCount), [sortedItems, visibleCount]);
+  const remainingCount = Math.max(0, sortedItems.length - displayedItems.length);
   const { plottable, excluded } = useMemo(() => partitionScatterPoints(sortedItems), [sortedItems]);
   const selected = useMemo(
     () => sortedItems.find(i => i.careerId === selectedCareerId) ?? null,
@@ -107,9 +142,9 @@ export const GuidancePage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Career Suitability &amp; Readiness</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Explore Careers</h1>
           <p className="text-xs text-slate-600 mt-1">
-            Suitability and Readiness answer different questions and are <strong>never combined</strong> into one score.
+            Compare your <strong>Career Match</strong> (interests &amp; education) separately from your <strong>Current Skills Readiness</strong>. We never mix them into one misleading number.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -118,14 +153,14 @@ export const GuidancePage: React.FC = () => {
             onClick={() => navigateTo('assessment-v2')}
             className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
           >
-            Discovery Check
+            Discover Yourself
           </button>
           <button
             type="button"
             onClick={() => navigateTo('evidence')}
             className="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
           >
-            Skill Evidence
+            Your Skills
           </button>
           <button
             type="button"
@@ -135,7 +170,7 @@ export const GuidancePage: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 text-white text-xs font-semibold cursor-pointer"
           >
             {evaluating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-            Run Evaluation
+            Update My Results
           </button>
         </div>
       </div>
@@ -169,16 +204,69 @@ export const GuidancePage: React.FC = () => {
         </div>
       ) : (
         <>
-          {/* 2x2 Quadrant Scatter Plot (NULL scores excluded, NEVER plotted as 0) */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-3" data-testid="guidance-scatter-plot">
+          {/* Primary Two-Dimension Visual Summary (Independent Bars — Replaces Dominant 2x2 Scatter Plot) */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4" data-testid="guidance-dimensions-overview">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Your Top Matches — Two Separate Views</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                <strong className="text-blue-700">Career Match</strong> shows how well a role fits your interests &amp; education.{' '}
+                <strong className="text-sky-700">Skills Progress</strong> shows how much of the required skillset you already have.
+              </p>
+            </div>
+            <div className="grid md:grid-cols-3 gap-3">
+              {sortedItems.slice(0, 3).map(item => (
+                <div key={item.careerId} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div>
+                    <p className="text-xs font-bold text-slate-900 truncate">{item.careerTitle}</p>
+                    <p className="text-[11px] text-slate-500">{item.category}</p>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="font-semibold text-blue-700">Career Match</span>
+                      <span className="font-bold text-slate-900">{formatScore(item.suitability.score, 'Needs info')}</span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                      {item.suitability.score !== null && (
+                        <div className="h-full bg-blue-600 rounded-full" style={{ width: `${Math.max(4, Math.min(100, item.suitability.score))}%` }} />
+                      )}
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="font-semibold text-sky-700">Skills Progress</span>
+                      <span className="font-bold text-slate-900">{formatScore(item.readiness.conservativeFulfillmentScore, 'Needs skills')}</span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                      {item.readiness.conservativeFulfillmentScore !== null && (
+                        <div className="h-full bg-sky-400 rounded-full" style={{ width: `${Math.max(4, Math.min(100, item.readiness.conservativeFulfillmentScore))}%` }} />
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Optional Advanced 2x2 Quadrant Scatter Plot (Collapsed by Default) */}
+          <details className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs" data-testid="guidance-scatter-plot">
+            <summary className="cursor-pointer text-xs font-bold text-slate-700 hover:text-blue-700">
+              Advanced comparison chart (optional 2×2 view)
+            </summary>
+            <div className="pt-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-bold text-slate-900">Suitability vs. Overall Requirement Fulfillment (2×2 View)</h2>
+                <h2 className="text-sm font-bold text-slate-900">How Your Careers Compare</h2>
                 <p className="text-[11px] text-slate-500">
-                  X-axis: Exploratory Suitability · Y-axis: Overall Requirement Fulfillment.
-                  {excluded.length > 0 && ` ${excluded.length} career(s) omitted from plot because one or both scores are unavailable.`}
+                  Each dot represents one career. Careers missing either score are left off the chart rather than shown as zero.
+                  {excluded.length > 0 && ` (${excluded.length} career(s) need more info before appearing here.)`}
                 </p>
               </div>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-2 text-[11px] bg-slate-50 border border-slate-100 rounded-xl p-3">
+              <p><strong className="text-teal-700">High Match + Strong Skills:</strong> A good match with a strong current foundation.</p>
+              <p><strong className="text-blue-700">High Match + Lower Skills:</strong> This career may suit you, and there are skills you can build.</p>
+              <p><strong className="text-slate-700">Lower Match + Strong Skills:</strong> You have relevant skills, though interests may differ.</p>
+              <p><strong className="text-slate-600">Lower Match + Lower Skills:</strong> Explore other options or add more info first.</p>
             </div>
 
             {plottable.length === 0 ? (
@@ -200,10 +288,10 @@ export const GuidancePage: React.FC = () => {
                   <text x="325" y="260" fontSize="10" fill="#1d4ed8">Higher Suitability / Developing</text>
                   {/* Axis titles */}
                   <text x="315" y="302" textAnchor="middle" fontSize="11" fontWeight="600" fill="#334155">
-                    Exploratory Suitability (0–100)
+                    Career Match (Interests &amp; Education)
                   </text>
                   <text x="18" y="145" textAnchor="middle" fontSize="11" fontWeight="600" fill="#334155" transform="rotate(-90 18 145)">
-                    Overall Requirement Fulfillment (0–100)
+                    Skills Progress
                   </text>
                   {/* Points */}
                   {plottable.map(item => {
@@ -219,26 +307,74 @@ export const GuidancePage: React.FC = () => {
                 </svg>
               </div>
             )}
-          </div>
+            {plottable.length > 0 && (
+              <details className="text-xs text-slate-600 pt-1">
+                <summary className="cursor-pointer font-semibold text-slate-700 hover:text-blue-700">
+                  Accessible table summary ({plottable.length} plotted career{plottable.length === 1 ? '' : 's'})
+                </summary>
+                <div className="mt-2 overflow-x-auto border border-slate-200 rounded-xl">
+                  <table className="w-full text-[11px] text-left">
+                    <thead className="bg-slate-50 text-slate-600">
+                      <tr>
+                        <th className="px-3 py-2">Career</th>
+                        <th className="px-3 py-2">Suitability (X)</th>
+                        <th className="px-3 py-2">Overall Fulfillment (Y)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {plottable.map(item => (
+                        <tr key={item.careerId}>
+                          <td className="px-3 py-1.5 font-medium text-slate-800">{item.careerTitle}</td>
+                          <td className="px-3 py-1.5">{formatScore(item.suitability.score, 'Unavailable')}</td>
+                          <td className="px-3 py-1.5">{formatScore(item.readiness.conservativeFulfillmentScore, 'Unavailable')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            )}
+            </div>
+          </details>
 
           {/* Sort Controls & Comparison Table */}
           <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
             <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-sm font-bold text-slate-900">Career Comparison ({sortedItems.length})</h2>
-              <label className="inline-flex items-center gap-2 text-xs text-slate-600">
-                <span className="font-semibold">Sort by:</span>
-                <select
-                  value={sortBy}
-                  onChange={e => setSortBy(e.target.value as GuidanceSortBy)}
-                  data-testid="guidance-sort-select"
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
-                >
-                  <option value="suitability">Suitability (NULL last)</option>
-                  <option value="readiness">Readiness on Assessed Skills (NULL last)</option>
-                  <option value="fulfillment">Overall Requirement Fulfillment (NULL last)</option>
-                  <option value="title">Career Title (A–Z)</option>
-                </select>
-              </label>
+              <h2 className="text-sm font-bold text-slate-900">
+                Top Recommendations ({displayedItems.length} of {sortedItems.length})
+              </h2>
+              <div className="flex flex-wrap items-center gap-3">
+                {allCategories.length > 0 && (
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-600">
+                    <span className="font-semibold">Category:</span>
+                    <select
+                      value={selectedCategory}
+                      onChange={e => setSelectedCategory(e.target.value)}
+                      data-testid="guidance-category-select"
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                    >
+                      <option value="">All Categories</option>
+                      {allCategories.map(cat => (
+                        <option key={cat} value={cat}>{cat}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="inline-flex items-center gap-2 text-xs text-slate-600">
+                  <span className="font-semibold">Sort by:</span>
+                  <select
+                    value={sortBy}
+                    onChange={e => setSortBy(e.target.value as GuidanceSortBy)}
+                    data-testid="guidance-sort-select"
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                  >
+                    <option value="suitability">Career Match</option>
+                    <option value="readiness">Current Skills Readiness</option>
+                    <option value="fulfillment">Skills Progress</option>
+                    <option value="title">Career Title (A–Z)</option>
+                  </select>
+                </label>
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -246,17 +382,17 @@ export const GuidancePage: React.FC = () => {
                 <thead className="bg-slate-50 text-slate-600 uppercase text-[10px] tracking-wider">
                   <tr>
                     <th className="px-4 py-3 font-bold">Career</th>
-                    <th className="px-4 py-3 font-bold text-blue-700">Suitability</th>
-                    <th className="px-4 py-3 font-bold text-blue-700">Confidence</th>
-                    <th className="px-4 py-3 font-bold text-emerald-700">Readiness on Assessed Skills</th>
-                    <th className="px-4 py-3 font-bold text-emerald-700">Overall Requirement Fulfillment</th>
-                    <th className="px-4 py-3 font-bold">Band</th>
-                    <th className="px-4 py-3 font-bold">Coverage</th>
-                    <th className="px-4 py-3 font-bold text-right">Details</th>
+                    <th className="px-4 py-3 font-bold text-blue-700">Career Match</th>
+                    <th className="px-4 py-3 font-bold text-blue-700">Data Level</th>
+                    <th className="px-4 py-3 font-bold text-emerald-700">Current Skills Readiness</th>
+                    <th className="px-4 py-3 font-bold text-emerald-700">Skills Progress</th>
+                    <th className="px-4 py-3 font-bold">Stage</th>
+                    <th className="px-4 py-3 font-bold">Skills Checked</th>
+                    <th className="px-4 py-3 font-bold text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {sortedItems.map(item => {
+                  {displayedItems.map(item => {
                     const bandMeta = READINESS_BAND_META[item.readiness.band];
                     return (
                       <tr key={item.careerId} className="hover:bg-slate-50/70" data-testid={`guidance-row-${item.careerId}`}>
@@ -282,11 +418,25 @@ export const GuidancePage: React.FC = () => {
                         <td className="px-4 py-3 text-slate-600">
                           {item.readiness.skillCoveragePct === null ? 'N/A' : `${Math.round(item.readiness.skillCoveragePct)}%`}
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+                          <button
+                            type="button"
+                            disabled={settingTargetId === item.careerId || currentTargetCareerId === item.careerId}
+                            onClick={() => handleSetTarget(item)}
+                            data-testid={`set-target-${item.careerId}`}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1 ${
+                              currentTargetCareerId === item.careerId
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700 cursor-default'
+                                : 'border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700'
+                            }`}
+                          >
+                            <Target className="w-3 h-3" />
+                            {currentTargetCareerId === item.careerId ? 'My Goal' : 'Set as Goal'}
+                          </button>
                           <button
                             type="button"
                             onClick={() => openDetail(item.careerId)}
-                            className="px-3 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
                           >
                             Inspect
                           </button>
@@ -297,6 +447,18 @@ export const GuidancePage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            {remainingCount > 0 && (
+              <div className="p-4 border-t border-slate-100 bg-slate-50/50 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(c => c + 5)}
+                  data-testid="show-more-careers-btn"
+                  className="px-5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
+                >
+                  Show {Math.min(5, remainingCount)} more careers ({remainingCount} remaining)
+                </button>
+              </div>
+            )}
           </div>
         </>
       )}
@@ -421,6 +583,18 @@ export const GuidancePage: React.FC = () => {
                 </div>
               )}
             </div>
+            {remainingCount > 0 && (
+              <div className="p-4 border-t border-slate-100 bg-slate-50/50 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(c => c + 5)}
+                  data-testid="show-more-careers-btn"
+                  className="px-5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
+                >
+                  Show {Math.min(5, remainingCount)} more careers ({remainingCount} remaining)
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

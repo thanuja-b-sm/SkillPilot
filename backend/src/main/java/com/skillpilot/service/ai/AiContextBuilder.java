@@ -7,6 +7,7 @@ import com.skillpilot.entity.UserTargetCareer;
 import com.skillpilot.repository.CareerRepository;
 import com.skillpilot.repository.UserTargetCareerRepository;
 import com.skillpilot.service.*;
+import com.skillpilot.service.guidance.Phase4GuidanceEvaluationService;
 import com.skillpilot.service.market.MarketIntelligenceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,7 +20,7 @@ import java.util.*;
 @Slf4j
 public class AiContextBuilder {
 
-    private final CareerDiscoveryService careerDiscoveryService;
+    private final Phase4GuidanceEvaluationService guidanceEvaluationService;
     private final SkillGapService skillGapService;
     private final RoadmapService roadmapService;
     private final MarketIntelligenceService marketIntelligenceService;
@@ -36,48 +37,47 @@ public class AiContextBuilder {
             }
         }
 
-        CareerMatchResponse match = null;
-        if (userId != null && !userId.isBlank()) {
+        if (userId != null && !userId.isBlank() && targetCareerId != null) {
             try {
-                List<CareerMatchResponse> matches = careerDiscoveryService.getOrCalculateCurrentMatches(userId);
-                final String searchId = targetCareerId;
-                if (searchId != null) {
-                    match = matches.stream()
-                            .filter(m -> m.getCareerId().equalsIgnoreCase(searchId))
-                            .findFirst()
-                            .orElse(null);
+                var eval = guidanceEvaluationService.getCurrentForCareer(userId, targetCareerId);
+                var suit = eval.detail().suitability();
+                var read = eval.detail().readiness();
+                Map<String, Integer> dims = new HashMap<>();
+                if (suit.riasecAlignment() != null && suit.riasecAlignment().score() != null) {
+                    dims.put("interests", suit.riasecAlignment().score().intValue());
                 }
-                if (match == null && !matches.isEmpty()) {
-                    match = matches.get(0);
+                if (suit.academicAlignment() != null && suit.academicAlignment().score() != null) {
+                    dims.put("education", suit.academicAlignment().score().intValue());
                 }
+                if (read.conservativeFulfillmentScore() != null) {
+                    dims.put("skillsProgress", read.conservativeFulfillmentScore().intValue());
+                }
+                List<String> metNames = read.metSkills() != null
+                        ? read.metSkills().stream().map(m -> m.skillName()).toList()
+                        : List.of();
+                List<String> gapNames = read.gaps() != null
+                        ? read.gaps().stream().map(g -> g.skillName()).toList()
+                        : List.of();
+                return CareerExplanationContext.builder()
+                        .careerId(eval.entity().getCareer().getId())
+                        .careerTitle(eval.careerTitle())
+                        .fitScore(suit.score() != null ? suit.score().intValue() : null)
+                        .fitLabel(suit.confidence() != null ? suit.confidence().name() : "INSUFFICIENT_EVIDENCE")
+                        .confidence(suit.confidence() != null ? suit.confidence().name() : "INSUFFICIENT_EVIDENCE")
+                        .dimensionScores(dims)
+                        .strengths(metNames)
+                        .limitingEvidence(suit.missingDimensions() != null ? suit.missingDimensions() : List.of())
+                        .userInterests(List.of())
+                        .educationAlignment(suit.academicAlignment() != null ? suit.academicAlignment().status().name() : "UNASSESSED")
+                        .experienceRelevance("UNASSESSED")
+                        .orientationAlignment(suit.riasecAlignment() != null ? suit.riasecAlignment().status() : "UNASSESSED")
+                        .matchedSkills(metNames)
+                        .missingSkills(gapNames)
+                        .targetGoal("Phase 4 Career Guidance")
+                        .build();
             } catch (Exception e) {
-                log.warn("Could not retrieve current match for user {} career {}: {}", userId, targetCareerId, e.getMessage());
+                log.debug("No Phase 4 evaluation found for user {} career {}: {}", userId, targetCareerId, e.getMessage());
             }
-        }
-
-        if (match != null) {
-            Map<String, Integer> dims = new HashMap<>();
-            if (match.getDimensionScores() != null) {
-                match.getDimensionScores().forEach((k, v) -> dims.put(k, v != null ? v.intValue() : 0));
-            }
-
-            return CareerExplanationContext.builder()
-                    .careerId(match.getCareerId())
-                    .careerTitle(match.getCareerTitle())
-                    .fitScore(match.getFitScore())
-                    .fitLabel(match.getFitLabel())
-                    .confidence(match.getConfidence())
-                    .dimensionScores(dims)
-                    .strengths(match.getStrengths() != null ? match.getStrengths() : List.of())
-                    .limitingEvidence(match.getGaps() != null ? match.getGaps() : List.of())
-                    .userInterests(List.of())
-                    .educationAlignment(match.getDimensionExplanations() != null ? match.getDimensionExplanations().get("education") : "Standard alignment")
-                    .experienceRelevance(match.getDimensionExplanations() != null ? match.getDimensionExplanations().get("experience") : "Standard alignment")
-                    .orientationAlignment(match.getDimensionExplanations() != null ? match.getDimensionExplanations().get("orientation") : "Standard alignment")
-                    .matchedSkills(match.getStrengths() != null ? match.getStrengths() : List.of())
-                    .missingSkills(match.getGaps() != null ? match.getGaps() : List.of())
-                    .targetGoal(match.getFitReason() != null ? match.getFitReason() : "Career Readiness")
-                    .build();
         }
 
         Career career = targetCareerId != null ? careerRepository.findById(targetCareerId).orElse(null) : null;
@@ -347,10 +347,13 @@ public class AiContextBuilder {
             }
 
             try {
-                List<CareerMatchResponse> matches = careerDiscoveryService.getOrCalculateCurrentMatches(userId);
-                for (int i = 0; i < Math.min(3, matches.size()); i++) {
-                    CareerMatchResponse m = matches.get(i);
-                    topMatches.add(String.format("%s (%d%% - %s)", m.getCareerTitle(), m.getFitScore(), m.getFitLabel()));
+                var evals = guidanceEvaluationService.listCurrent(userId);
+                for (int i = 0; i < Math.min(3, evals.size()); i++) {
+                    var ev = evals.get(i);
+                    var score = ev.entity().getSuitabilityScore();
+                    var conf = ev.detail().suitability().confidence();
+                    topMatches.add(String.format("%s (Match: %s, Confidence: %s)",
+                            ev.careerTitle(), score != null ? score.toPlainString() : "Unavailable", conf));
                 }
             } catch (Exception ignored) {}
 

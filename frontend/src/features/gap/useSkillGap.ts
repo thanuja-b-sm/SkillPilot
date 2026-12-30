@@ -1,17 +1,19 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
-import { gapApi } from '../../api';
-import { SkillGapAnalysisResponse, SkillRequirementGap } from '../../types';
+import { gapApi } from '../../api/gap.api';
+import { guidanceV2Api } from '../guidance-v2/api';
+import type { TargetGapAnalysisDto } from '../guidance-v2/types';
 
 export function useSkillGap() {
-  const { userRole, token } = useApp();
-  const [skillGap, setSkillGap] = useState<SkillGapAnalysisResponse | null>(null);
+  const { userRole, token, showToast } = useApp();
+  const [gap, setGap] = useState<TargetGapAnalysisDto | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchSkillGap = useCallback(async () => {
+  const fetchGap = useCallback(async () => {
     if (userRole === 'guest' || !token) {
-      setSkillGap(null);
+      setGap(null);
       setIsLoading(false);
       return;
     }
@@ -19,41 +21,54 @@ export function useSkillGap() {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await gapApi.getSkillGap();
-      setSkillGap(data);
+      const data = await gapApi.getTargetGap();
+      setGap(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch skill gap analysis');
-      setSkillGap(null);
+      const msg = err instanceof Error ? err.message : 'Failed to load gap analysis';
+      if (msg.toLowerCase().includes('not found') || msg.toLowerCase().includes('404')) {
+        setGap(null);
+        setError(null);
+      } else {
+        setError(msg);
+        setGap(null);
+      }
     } finally {
       setIsLoading(false);
     }
   }, [userRole, token]);
 
+  /**
+   * Explicit refresh calling the official Phase 4 evaluation endpoint,
+   * then re-fetching the authoritative read-only gap snapshot.
+   */
+  const refreshEvaluation = useCallback(async () => {
+    if (userRole === 'guest' || !token) return;
+    setIsRefreshing(true);
+    setError(null);
+    try {
+      await guidanceV2Api.evaluate('suitability');
+      const updated = await gapApi.getTargetGap();
+      setGap(updated);
+      showToast('Evaluation refreshed with your latest assessment and evidence.', 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to refresh evaluation';
+      setError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [userRole, token, showToast]);
+
   useEffect(() => {
-    fetchSkillGap();
-  }, [fetchSkillGap]);
-
-  // Group requirements dynamically by category (preserves backend classification)
-  const groupedRequirements = useMemo(() => {
-    const requirements = skillGap?.requirements || [];
-    const groups: Record<string, SkillRequirementGap[]> = {};
-
-    requirements.forEach(req => {
-      const cat = req.categoryName || req.category || 'General';
-      if (!groups[cat]) {
-        groups[cat] = [];
-      }
-      groups[cat].push(req);
-    });
-
-    return Object.entries(groups).sort(([catA], [catB]) => catA.localeCompare(catB));
-  }, [skillGap?.requirements]);
+    fetchGap();
+  }, [fetchGap]);
 
   return {
-    skillGap,
-    groupedRequirements,
+    gap,
     isLoading,
+    isRefreshing,
     error,
-    refetch: fetchSkillGap
+    refetch: fetchGap,
+    refreshEvaluation,
   };
 }

@@ -10,6 +10,7 @@ import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -82,6 +83,36 @@ public final class Phase4Dtos {
             );
         }
     }
+
+    public record TargetGapAnalysisDto(
+            String careerId,
+            String careerTitle,
+            String category,
+            String selectionSource,
+            String sourceEvaluationId,
+            LocalDateTime targetSelectedAt,
+            boolean hasEvaluation,
+            boolean isStale,
+            String staleReason,
+            String evaluationId,
+            LocalDateTime evaluatedAt,
+            String configVersion,
+            String readinessVersion,
+            BigDecimal readinessScore,
+            BigDecimal conservativeFulfillmentScore,
+            GuidanceEnums.ReadinessBand readinessBand,
+            BigDecimal skillCoveragePct,
+            CareerReadinessEngine.VerificationSummary verificationSummary,
+            int totalRequiredSkillsCount,
+            int essentialTotalCount,
+            int essentialMetCount,
+            int metSkillsCount,
+            List<CareerReadinessEngine.SkillGapItem> essentialGaps,
+            List<CareerReadinessEngine.SkillGapItem> supportingGaps,
+            List<CareerReadinessEngine.SkillGapItem> unassessedSkills,
+            List<CareerReadinessEngine.MetSkillItem> metSkills,
+            boolean snapshotChecksumValid
+    ) {}
 
     public record GuidanceConfigDto(
             String id,

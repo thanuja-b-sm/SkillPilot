@@ -30,7 +30,7 @@ import java.util.Set;
 @Slf4j
 public class FlywayMigrationSafetyConfiguration {
 
-    public static final String LATEST_SCHEMA_VERSION = "46";
+    public static final String LATEST_SCHEMA_VERSION = "48";
     private static final Set<String> DESTRUCTIVE_VERSIONS = Set.of("10", "12", "13", "15", "16", "17");
 
     private static final List<String> V10_DROPPED_TABLES = List.of(

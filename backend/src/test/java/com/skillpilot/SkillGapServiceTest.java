@@ -2,19 +2,21 @@ package com.skillpilot;
 
 import com.skillpilot.dto.response.SkillGapAnalysisResponse;
 import com.skillpilot.entity.*;
+import com.skillpilot.entity.assessment.AssessmentEnums;
 import com.skillpilot.repository.CareerRepository;
 import com.skillpilot.repository.UserRepository;
-import com.skillpilot.repository.UserSkillRepository;
 import com.skillpilot.repository.UserTargetCareerRepository;
 import com.skillpilot.service.CareerMapper;
 import com.skillpilot.service.SkillGapAnalysisEngine;
 import com.skillpilot.service.SkillGapService;
+import com.skillpilot.service.assessment.Phase3StudentProfileQueryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,9 +31,9 @@ class SkillGapServiceTest {
     @Mock
     private CareerRepository careerRepository;
     @Mock
-    private UserSkillRepository userSkillRepository;
-    @Mock
     private UserRepository userRepository;
+    @Mock
+    private Phase3StudentProfileQueryService phase3QueryService;
 
     private SkillGapService skillGapService;
 
@@ -41,9 +43,27 @@ class SkillGapServiceTest {
         skillGapService = new SkillGapService(
                 userTargetCareerRepository,
                 careerRepository,
-                userSkillRepository,
                 userRepository,
-                engine
+                engine,
+                phase3QueryService
+        );
+    }
+
+    private Phase3StudentProfileQueryService.Phase3StudentEvidenceSnapshot snapshotWithPython(String userId) {
+        var evidence = new Phase3StudentProfileQueryService.EvidenceItemSnapshot(
+                "ev-1",
+                "py",
+                "Python",
+                4,
+                AssessmentEnums.SkillEvidenceSource.PROJECT,
+                AssessmentEnums.VerificationStatus.UNVERIFIED,
+                LocalDate.of(2026, 12, 1)
+        );
+        return new Phase3StudentProfileQueryService.Phase3StudentEvidenceSnapshot(
+                userId,
+                new Phase3StudentProfileQueryService.AcademicSnapshot("Bachelor's", "Computer Science", 3, 2027),
+                null,
+                List.of(evidence)
         );
     }
 
@@ -69,9 +89,7 @@ class SkillGapServiceTest {
                 .build();
 
         when(userTargetCareerRepository.findByUserId(userId)).thenReturn(Optional.of(utc));
-        when(userSkillRepository.findByUserId(userId)).thenReturn(List.of(
-                UserSkill.builder().id("us-1").skill(python).level(4).build()
-        ));
+        when(phase3QueryService.getEvidenceSnapshot(userId)).thenReturn(snapshotWithPython(userId));
 
         SkillGapAnalysisResponse response = skillGapService.getSkillGapForTargetCareer(userId);
 
@@ -107,19 +125,14 @@ class SkillGapServiceTest {
                 .build();
 
         User user = User.builder().id(userId).build();
-        // User has Python level 4, but Figma unassessed
-        when(userSkillRepository.findByUserId(userId)).thenReturn(List.of(
-                UserSkill.builder().id("us-1").skill(python).level(4).build()
-        ));
+        when(phase3QueryService.getEvidenceSnapshot(userId)).thenReturn(snapshotWithPython(userId));
 
-        // When target is Data Scientist
         UserTargetCareer utc1 = UserTargetCareer.builder().id("utc-1").user(user).career(career1).build();
         when(userTargetCareerRepository.findByUserId(userId)).thenReturn(Optional.of(utc1));
         SkillGapAnalysisResponse res1 = skillGapService.getSkillGapForTargetCareer(userId);
         assertThat(res1.getCareer().getId()).isEqualTo("data-scientist");
         assertThat(res1.getReadinessScore()).isEqualTo(100);
 
-        // When target changes to UI/UX Designer
         UserTargetCareer utc2 = UserTargetCareer.builder().id("utc-2").user(user).career(career2).build();
         when(userTargetCareerRepository.findByUserId(userId)).thenReturn(Optional.of(utc2));
         SkillGapAnalysisResponse res2 = skillGapService.getSkillGapForTargetCareer(userId);

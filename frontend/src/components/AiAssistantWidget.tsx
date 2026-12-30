@@ -101,7 +101,7 @@ export const AiAssistantWidget: React.FC = () => {
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-6 right-6 z-40 flex items-center gap-2 px-4 py-3 bg-gradient-to-r from-indigo-600 via-indigo-700 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white rounded-full shadow-xl shadow-indigo-500/25 transition-all duration-200 hover:scale-105 cursor-pointer font-sans"
+          className="fixed bottom-4 right-4 z-40 flex items-center gap-2 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-lg hover:shadow-xl transition-all duration-200 cursor-pointer font-sans border border-white/20"
           aria-label="Open SkillPilot AI Assistant"
         >
           <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center">

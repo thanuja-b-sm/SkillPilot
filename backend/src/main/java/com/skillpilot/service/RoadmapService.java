@@ -38,7 +38,6 @@ public class RoadmapService {
     private final RoadmapTaskRepository roadmapTaskRepository;
     private final RoadmapActivityRepository roadmapActivityRepository;
     private final UserRepository userRepository;
-    private final UserSkillRepository userSkillRepository;
     private final SkillRepository skillRepository;
     private final SkillGapService skillGapService;
     private final RoadmapGenerationEngine roadmapGenerationEngine;
@@ -56,7 +55,6 @@ public class RoadmapService {
             RoadmapTaskRepository roadmapTaskRepository,
             RoadmapActivityRepository roadmapActivityRepository,
             UserRepository userRepository,
-            UserSkillRepository userSkillRepository,
             SkillRepository skillRepository,
             SkillGapService skillGapService,
             RoadmapGenerationEngine roadmapGenerationEngine,
@@ -69,7 +67,6 @@ public class RoadmapService {
         this.roadmapTaskRepository = roadmapTaskRepository;
         this.roadmapActivityRepository = roadmapActivityRepository;
         this.userRepository = userRepository;
-        this.userSkillRepository = userSkillRepository;
         this.skillRepository = skillRepository;
         this.skillGapService = skillGapService;
         this.roadmapGenerationEngine = roadmapGenerationEngine;
@@ -86,14 +83,13 @@ public class RoadmapService {
             RoadmapTaskRepository roadmapTaskRepository,
             RoadmapActivityRepository roadmapActivityRepository,
             UserRepository userRepository,
-            UserSkillRepository userSkillRepository,
             SkillRepository skillRepository,
             SkillGapService skillGapService,
             RoadmapGenerationEngine roadmapGenerationEngine,
             ObjectMapper objectMapper) {
         this(userTargetCareerRepository, roadmapRepository, roadmapPhaseRepository,
              roadmapMilestoneRepository, roadmapTaskRepository, roadmapActivityRepository,
-             userRepository, userSkillRepository, skillRepository, skillGapService,
+             userRepository, skillRepository, skillGapService,
              roadmapGenerationEngine, objectMapper, null);
     }
 

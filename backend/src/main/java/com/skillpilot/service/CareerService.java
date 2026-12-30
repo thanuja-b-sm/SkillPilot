@@ -17,7 +17,6 @@ import java.util.stream.Collectors;
 
 import com.skillpilot.dto.response.CareerCategoryResponse;
 import com.skillpilot.dto.response.CareerImpactResponse;
-import com.skillpilot.repository.CareerMatchResultRepository;
 import com.skillpilot.repository.RoadmapRepository;
 
 @Service
@@ -27,7 +26,6 @@ public class CareerService {
     private final CareerRepository careerRepository;
     private final SkillRepository skillRepository;
     private final CareerSkillRequirementRepository requirementRepository;
-    private final CareerMatchResultRepository matchResultRepository;
     private final RoadmapRepository roadmapRepository;
     private final CareerMapper careerMapper;
 
@@ -268,7 +266,7 @@ public class CareerService {
                 .map(r -> r.getSkill().getName())
                 .collect(Collectors.toList());
 
-        long activeMatchResultCount = matchResultRepository.countByCareerId(careerId);
+        long activeMatchResultCount = 0L;
         long activeRoadmapCount = roadmapRepository.countByCareerId(careerId);
 
         boolean isConfigurationComplete = requiredSkillCount > 0 && Boolean.TRUE.equals(career.getIsActive());

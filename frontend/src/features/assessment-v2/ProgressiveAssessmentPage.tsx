@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { assessmentV2Api } from './api';
 import type { InterestProfileDto, SessionDetailDto, SessionSummaryDto, VersionStatusDto } from './types';
@@ -35,6 +35,16 @@ export const ProgressiveAssessmentPage: React.FC = () => {
   const [savingItemId, setSavingItemId] = useState<string | null>(null);
   const [completing, setCompleting] = useState(false);
   const [startingL2, setStartingL2] = useState(false);
+  const advanceTimerRef = useRef<number | null>(null);
+
+  const clearAdvanceTimer = useCallback(() => {
+    if (advanceTimerRef.current !== null) {
+      window.clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => clearAdvanceTimer(), [clearAdvanceTimer]);
 
   const [profile, setProfile] = useState<InterestProfileDto | null>(null);
 
@@ -117,6 +127,9 @@ export const ProgressiveAssessmentPage: React.FC = () => {
 
   const handleSelectOption = async (itemId: string, optionId: string) => {
     if (!activeSession) return;
+    clearAdvanceTimer();
+    const indexAtClick = currentIdx;
+    const isLastItem = indexAtClick >= activeSession.items.length - 1;
     setSavingItemId(itemId);
     setError(null);
     setResponses(prev => ({ ...prev, [itemId]: optionId }));
@@ -131,8 +144,15 @@ export const ProgressiveAssessmentPage: React.FC = () => {
             }
           : prev
       );
+      // Automatically advance after a short visual confirmation, NEVER auto-submitting the final question
+      if (!isLastItem) {
+        advanceTimerRef.current = window.setTimeout(() => {
+          setCurrentIdx(prev => (prev === indexAtClick ? Math.min(activeSession.items.length - 1, prev + 1) : prev));
+          advanceTimerRef.current = null;
+        }, 420);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save your response. Please try again.');
+      setError(err instanceof Error ? err.message : 'We could not save that answer. You can try again or move forward manually.');
     } finally {
       setSavingItemId(null);
     }
@@ -239,10 +259,10 @@ export const ProgressiveAssessmentPage: React.FC = () => {
             <Sparkles className="w-3.5 h-3.5" /> Exploratory Discovery · {version?.versionCode ?? 'sp-discovery-v1'}
           </div>
           <h1 className="text-2xl font-bold text-slate-900">
-            {mode === 'consent' && (version?.title ?? 'Quick Discovery Assessment')}
-            {mode === 'session' && (activeSession?.level === 'LEVEL_2' ? 'Optional Follow-Up Refinement' : 'Level 1: Quick Discovery')}
-            {mode === 'invite-l2' && 'Refine Your Interest Profile (Optional)'}
-            {mode === 'profile' && 'Your Exploratory Interest Profile'}
+            {mode === 'consent' && 'Discover Yourself'}
+            {mode === 'session' && (activeSession?.level === 'LEVEL_2' ? 'A Few Quick Follow-Up Questions' : 'Tell Us About Your Interests')}
+            {mode === 'invite-l2' && 'Want to Fine-Tune Your Results? (Optional)'}
+            {mode === 'profile' && 'Your Interests Summary'}
           </h1>
         </div>
         <button
@@ -252,7 +272,7 @@ export const ProgressiveAssessmentPage: React.FC = () => {
           data-testid="goto-evidence-btn"
         >
           <ClipboardCheck className="w-4 h-4 text-blue-600" />
-          Manage Skill Evidence
+          Manage Your Skills
         </button>
       </div>
 
@@ -392,7 +412,10 @@ export const ProgressiveAssessmentPage: React.FC = () => {
             <button
               type="button"
               disabled={currentIdx === 0}
-              onClick={() => setCurrentIdx(i => Math.max(0, i - 1))}
+              onClick={() => {
+                clearAdvanceTimer();
+                setCurrentIdx(i => Math.max(0, i - 1));
+              }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" /> Previous
@@ -402,7 +425,10 @@ export const ProgressiveAssessmentPage: React.FC = () => {
               {currentIdx < activeSession.items.length - 1 ? (
                 <button
                   type="button"
-                  onClick={() => setCurrentIdx(i => Math.min(activeSession.items.length - 1, i + 1))}
+                  onClick={() => {
+                    clearAdvanceTimer();
+                    setCurrentIdx(i => Math.min(activeSession.items.length - 1, i + 1));
+                  }}
                   data-testid="next-item-btn"
                   className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
                 >
@@ -563,11 +589,19 @@ export const ProgressiveAssessmentPage: React.FC = () => {
             )}
             <button
               type="button"
+              onClick={() => navigateTo('evidence')}
+              data-testid="continue-to-skills-btn"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer shadow-xs transition-colors"
+            >
+              Continue to Your Skills <ArrowRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
               disabled={submittingConsent}
               onClick={handleRetakeLevel1}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5" /> Start New Level 1 Check
+              <RefreshCw className="w-3.5 h-3.5" /> Retake Assessment
             </button>
           </div>
 

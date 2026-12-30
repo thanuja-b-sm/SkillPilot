@@ -1,25 +1,21 @@
-# SkillPilot — Phase 6 Readiness Decision (Updated Phase 6.1)
+# SkillPilot — Phase 6.4 Final Implementation Readiness Decision
 
-**Overall Verdict:** **READY FOR PHASE 6 IMPLEMENTATION (SUBJECT TO OWNER APPROVAL)**  
-**Reference Trace:** [`PHASE_6_STUDENT_INPUT_AND_OUTCOME_TRACE.md`](PHASE_6_STUDENT_INPUT_AND_OUTCOME_TRACE.md)
+**Overall Verdict:** **READY FOR SINGLE COMPREHENSIVE PHASE 6 IMPLEMENTATION PROMPT** (pending explicit owner go-ahead on `V47` and optional clean student-data reset).
 
-## 1. Issue Classification
-- **BLOCKING:** **None.** All required APIs (`/api/v2/guidance/**`), DTOs, auth guards, and core `/guidance` components already exist and pass tests.
-- **IMPORTANT (Address in Phase 6 Frontend Implementation):**
-  1. `Header.tsx` does not link to `/assessment-v2`, `/evidence`, or `/guidance`.
-  2. `GuidancePage.tsx` does not yet expose the backend's `category` filter (`GET /api/v2/guidance/careers?category=...`).
-  3. Post-completion CTAs linking `/assessment-v2 → /evidence → /guidance` need wiring.
-  4. Pull-based stale-snapshot refresh prompt and legacy V5 vs. V2 coexistence notice needed.
-  5. Accessible table alternative for the 2×2 SVG scatter plot.
-- **NON_BLOCKING (Catalogue / Reference Data Follow-Up):**
-  1. `3` published careers (`database-administrator`, `database-architect`, `information-security-engineer`) have `0` active skill requirements.
-  2. `7` core careers lack approved RIASEC profiles.
-  3. `16` new Phase 4 careers lack education profiles; `0/28` have work-value profiles.
-- **DEFERRED (Post-Phase 6 / Phase 7):**
-  1. Migrating `TargetCareerSelectionPage`, `SkillGapService`, and `RoadmapService` from legacy `user_skills` to Phase 3 `student_skill_evidence` / Phase 4 `GuidanceEvaluationDto`.
-  2. Event-driven automatic Phase 4 re-evaluation on profile/assessment/evidence edits.
+---
 
-## 2. Authorization Checklist Before Phase 6 Implementation
-- [ ] Approve adding top-nav links for `Assessment`, `Skill Evidence`, and `Career Guidance` alongside legacy `Discovery`/`Results`.
-- [ ] Approve feature-flag default (show V2 nav links in local/QA by default via config flag).
-- [ ] Confirm Phase 6 remains frontend UX integration only (no backend scoring, DB, Phase 3, V5, or Roadmap changes).
+## 1. Confirmed Facts
+- **Git state:** `feat/career-guidance-redesign` @ `18ae6d8` (Phase 4 `100f128`, Phase 5 `e57e624`, Phase 6.1 `18ae6d8`). `/local-data/` excluded via `.git/info/exclude`.
+- **Previous `git diff --check` exit code 1 explained:** Caused purely by standard Markdown two-space trailing line breaks in previously created `.md` files (zero code/whitespace defects).
+- **Schema verified:** `users.id` & `user_target_careers.id`/`user_id` are `VARCHAR(36)`; `careers.id` & `phase4_guidance_evaluations.id` are `VARCHAR(64)`; `V1`/`V45` timestamps are `TIMESTAMP`.
+- **No blockers in Phase 3/4 backend:** `active_current_key` unique constraint, `PESSIMISTIC_WRITE` user locking, and canonical `input_snapshot_sha256` already exist in `V45` and `Phase4GuidanceEvaluationService`.
+
+## 2. Issue Summary
+- **BLOCKING:** None for planning; implementation authorization required for `V47` + Stages `6.A–6.D`.
+- **IMPORTANT (In Phase 6 Scope):** Target provenance/history (`V47`), read-only `GET /api/v2/guidance/target/gap` with SHA-256 stale detection, unified `Header.tsx`, removing `ProfilePage` V5 auto-recalc, rebuilding `TargetCareerSelectionPage` and `SkillGapAnalysisPage`, wiring `category` filter + accessible table alt in `GuidancePage`.
+- **NON_BLOCKING (Catalogue Follow-Up):** `3` careers with `0` requirements, `7` core careers without approved RIASEC, `16` new careers without education profiles, `0/28` work-value profiles.
+- **DEFERRED (Phase 7):** `RoadmapService` / `RoadmapPage` migration off `user_skills` and `SkillGapAnalysisEngine` v4.5.
+
+## 3. Owner Decisions to Confirm Before Executing Implementation
+1. **Authorize Phase 6 Implementation (Stages `6.A–6.D`) including additive migration `V47`.**
+2. **Optional student-data reset:** Confirm whether to run the Category C reset script (after fresh `local-data/backups/` backup) or keep existing local dev rows while testing.

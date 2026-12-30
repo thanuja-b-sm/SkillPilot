@@ -37,7 +37,7 @@ public class SystemOperationsService {
     private final QuestionRepository questionRepository;
     private final LearningResourceRepository learningResourceRepository;
     private final UserRepository userRepository;
-    private final RecommendationRunRepository recommendationRunRepository;
+    private final com.skillpilot.repository.guidance.Phase4GuidanceEvaluationRepository phase4EvaluationRepository;
     private final RoadmapRepository roadmapRepository;
     private final SupportTicketRepository supportTicketRepository;
     private final SystemErrorEventRepository errorEventRepository;
@@ -207,7 +207,7 @@ public class SystemOperationsService {
                 .activeQuestions(questionRepository.countByIsActiveTrue())
                 .totalResources(learningResourceRepository.count())
                 .activeResources(learningResourceRepository.findAll().stream().filter(r -> "ACTIVE".equalsIgnoreCase(r.getStatus() != null ? r.getStatus().name() : "")).count())
-                .totalRecommendationRuns(recommendationRunRepository.count())
+                .totalRecommendationRuns(phase4EvaluationRepository.count())
                 .totalRoadmaps(roadmapRepository.count())
                 .openTickets(supportTicketRepository.countByStatus("OPEN"))
                 .unresolvedErrors(errorEventRepository.countByIsResolvedFalse())
