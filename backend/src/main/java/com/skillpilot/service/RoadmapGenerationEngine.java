@@ -1,41 +1,49 @@
 package com.skillpilot.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.skillpilot.config.RoadmapProperties;
+import com.skillpilot.dto.guidance.Phase4Dtos.TargetGapAnalysisDto;
 import com.skillpilot.dto.response.*;
 import com.skillpilot.entity.*;
 import com.skillpilot.repository.SkillLearningProfileRepository;
 import com.skillpilot.repository.SkillPrerequisiteRepository;
+import com.skillpilot.service.guidance.CareerReadinessEngine;
 import lombok.Builder;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * Deterministic, capacity-aware, gap-driven Roadmap Generation Engine (Sprint 5.1).
+ * Deterministic, capacity-aware, Phase-4-driven Roadmap Generation Engine (v6.0).
  *
- * AUTHORITATIVE CAPACITY MODEL:
- * 1. availableHours = durationWeeks * weeklyHours
- * 2. planningBudget = round1(availableHours * 0.85)
- * 3. weeklyCapacity = round1(weeklyHours * 0.85)
- *
- * STRICT INVARIANTS:
- * - totalPlannedHours <= planningBudget (e.g. 163.2 hrs for 6m @ 8h/wk)
- * - For EVERY planned week w in [1..durationWeeks]: weekLoad[w] <= weeklyCapacity (e.g. 6.8 hrs for 8h/wk)
- * - Never place 20 hours of tasks into Week 1 or any other week.
- * - Long tasks are split into actionable sub-tasks (<= 3.5 hrs) so that no task violates weekly capacity.
- * - Task schedule is created first, then milestone totals, phase totals, and roadmap totals are derived.
- * - Task estimated hours sum == Milestone estimated hours sum == Phase estimated hours sum == Roadmap planned hours.
+ * AUTHORITATIVE SOURCE:
+ * - Consumes Phase 4 TargetGapAnalysisDto directly; never recalculates readiness or suitability.
+ * - Preserves NULL/unassessed proficiency strictly (never coerced to 0).
+ * - Uses persisted configurable capacity buffer ratio (default 0.85 -> 15% buffer).
+ * - Single deterministic rounding policy: HALF_UP to 1 decimal place (round1).
+ * - Kahn's DAG topological ordering with explicit cycle detection (never breaks cycles silently).
+ * - Tracks explicit metadata provenance (CURATED_V17 / SME_REVIEWED vs PROVISIONAL_FALLBACK).
  */
 @Component
 @RequiredArgsConstructor
 public class RoadmapGenerationEngine {
 
-    public static final String ALGORITHM_VERSION = "Adaptive Roadmap v5.0";
-    public static final double CAPACITY_PLANNING_BUFFER = 0.85; // 85% planned, 15% life/revision buffer
+    public static final String ALGORITHM_VERSION = "Adaptive Roadmap v6.0";
+    public static final double CAPACITY_PLANNING_BUFFER = 0.85; // Default 85% planned, 15% buffer
+
+    // Centralized provisional fallback constants for skills lacking skill_learning_profiles (e.g., 10 V46 skills).
+    // These are NOT curated facts and are always flagged as PROVISIONAL_FALLBACK / PROVISIONAL.
+    public static final int PROVISIONAL_FALLBACK_HOURS_PER_LEVEL = 12;
+    public static final int PROVISIONAL_FALLBACK_VALIDATION_HOURS = 4;
+    public static final String PROVISIONAL_FALLBACK_DIFFICULTY = "INTERMEDIATE";
+    public static final String EFFORT_PROVENANCE_PROVISIONAL = "PROVISIONAL_FALLBACK";
+    public static final String CONFIDENCE_PROVISIONAL = "PROVISIONAL";
 
     private final SkillPrerequisiteRepository prerequisiteRepository;
     private final SkillLearningProfileRepository learningProfileRepository;
@@ -47,19 +55,21 @@ public class RoadmapGenerationEngine {
         private String skillId;
         private String skillName;
         private String category;
-        private Integer currentLevel;
+        private Integer currentLevel; // NULL strictly preserved for unassessed skills
         private Integer requiredLevel;
         private int levelGap;
         private boolean isUnassessed;
         private boolean isEssential;
         private String priority; // CRITICAL, HIGH, MEDIUM, LOW
         private int priorityRank; // 1 = CRITICAL, 2 = HIGH, 3 = MEDIUM, 4 = LOW
-        private int focusFirstRank; // 0, 1, 2... from Phase 6 focusFirst, or 999 if not present
+        private int focusFirstRank; // 0, 1, 2... or 999
         private boolean isBlocker; // true if it blocks downstream requirements
         @Builder.Default
         private List<String> unblockedSkills = new ArrayList<>();
         private double estimatedEffort; // hours
         private String difficulty;
+        private String effortProvenance; // CURATED_V17, SME_REVIEWED, PROVISIONAL_DEFAULT, PROVISIONAL_FALLBACK
+        private String effortConfidence; // HIGH, MEDIUM, LOW, PROVISIONAL
         private Set<String> prerequisites;
         private String focusReason;
     }
@@ -70,8 +80,398 @@ public class RoadmapGenerationEngine {
         this.objectMapper = new ObjectMapper();
     }
 
+    /**
+     * Single deterministic rounding policy shared with frontend preview:
+     * Round half-up to 1 decimal place.
+     */
     public static double round1(double val) {
-        return Math.round(val * 10.0) / 10.0;
+        return BigDecimal.valueOf(val).setScale(1, RoundingMode.HALF_UP).doubleValue();
+    }
+
+    /**
+     * Authoritative Stage 7.2 generator consuming Phase 4 TargetGapAnalysisDto directly.
+     */
+    public CareerRoadmapResponse generateRoadmapFromPhase4(
+            Career career,
+            TargetGapAnalysisDto gapAnalysis,
+            int durationMonths,
+            int weeklyHours,
+            BigDecimal capacityBufferRatio) {
+
+        if (gapAnalysis == null || !gapAnalysis.hasEvaluation()) {
+            throw new IllegalArgumentException("Phase 4 evaluation is required before generating a roadmap.");
+        }
+        if (durationMonths != 3 && durationMonths != 6 && durationMonths != 12) {
+            throw new IllegalArgumentException("Roadmap duration must be 3, 6, or 12 months.");
+        }
+        if (weeklyHours < 2 || weeklyHours > 60) {
+            throw new IllegalArgumentException("Weekly learning capacity must be between 2 and 60 hours.");
+        }
+
+        BigDecimal bufferBd = capacityBufferRatio != null
+                ? capacityBufferRatio
+                : RoadmapProperties.DEFAULT_CAPACITY_BUFFER_RATIO;
+        if (bufferBd.compareTo(RoadmapProperties.MIN_CAPACITY_BUFFER_RATIO) < 0
+                || bufferBd.compareTo(RoadmapProperties.MAX_CAPACITY_BUFFER_RATIO) > 0) {
+            throw new IllegalArgumentException("Capacity buffer ratio must be between 0.50 and 1.00.");
+        }
+        double bufferRatio = bufferBd.doubleValue();
+
+        int durationWeeks = durationMonths == 3 ? 12 : (durationMonths == 6 ? 24 : 52);
+        double availableHours = (double) (durationWeeks * weeklyHours);
+        double planningBudget = round1(availableHours * bufferRatio);
+        double weeklyCapacity = round1(weeklyHours * bufferRatio);
+
+        Map<String, Set<String>> prereqMap = loadActivePrerequisiteMap();
+        List<PlannedGap> candidateGaps = extractCandidateGapsFromPhase4(gapAnalysis, prereqMap);
+        List<PlannedGap> sortedGaps = orderGapsByPrerequisitesAndPriority(candidateGaps);
+
+        long provisionalCount = candidateGaps.stream()
+                .filter(g -> EFFORT_PROVENANCE_PROVISIONAL.equals(g.getEffortProvenance()))
+                .count();
+
+        double[] weekLoad = new double[durationWeeks + 1];
+        List<RoadmapMilestoneResponse> scheduledMilestones = new ArrayList<>();
+        List<RoadmapDeferredGapResponse> deferredGaps = new ArrayList<>();
+        double accumulatedHours = 0.0;
+        int currentWeekPointer = 1;
+
+        double maxTaskHours = Math.min(weeklyCapacity, 3.5);
+        if (weeklyCapacity <= 3.5) {
+            maxTaskHours = Math.min(weeklyCapacity, 2.0);
+        }
+
+        for (PlannedGap gap : sortedGaps) {
+            List<RoadmapTaskResponse> candidateTasks = buildTasksForGap(gap, maxTaskHours);
+            double gapTotalHours = round1(candidateTasks.stream().mapToDouble(RoadmapTaskResponse::getEstimatedHours).sum());
+
+            if (round1(accumulatedHours + gapTotalHours) > planningBudget) {
+                deferredGaps.add(RoadmapDeferredGapResponse.builder()
+                        .skillId(gap.getSkillId())
+                        .skillName(gap.getSkillName())
+                        .currentLevel(gap.getCurrentLevel())
+                        .requiredLevel(gap.getRequiredLevel())
+                        .priority(gap.getPriority())
+                        .estimatedHours(gapTotalHours)
+                        .reason(String.format("Exceeds %d-month planning budget (%.1f hrs at %.0f%% capacity)",
+                                durationMonths, planningBudget, bufferRatio * 100.0))
+                        .build());
+                continue;
+            }
+
+            double[] trialWeekLoad = Arrays.copyOf(weekLoad, weekLoad.length);
+            int trialWeek = currentWeekPointer;
+            boolean canFit = true;
+
+            for (RoadmapTaskResponse task : candidateTasks) {
+                int placedWeek = -1;
+                for (int w = trialWeek; w <= durationWeeks; w++) {
+                    if (round1(trialWeekLoad[w] + task.getEstimatedHours()) <= weeklyCapacity) {
+                        placedWeek = w;
+                        break;
+                    }
+                }
+                if (placedWeek == -1 || placedWeek > durationWeeks) {
+                    canFit = false;
+                    break;
+                }
+                trialWeekLoad[placedWeek] = round1(trialWeekLoad[placedWeek] + task.getEstimatedHours());
+                task.setPlannedWeek(placedWeek);
+                trialWeek = placedWeek;
+            }
+
+            if (!canFit) {
+                deferredGaps.add(RoadmapDeferredGapResponse.builder()
+                        .skillId(gap.getSkillId())
+                        .skillName(gap.getSkillName())
+                        .currentLevel(gap.getCurrentLevel())
+                        .requiredLevel(gap.getRequiredLevel())
+                        .priority(gap.getPriority())
+                        .estimatedHours(gapTotalHours)
+                        .reason(String.format("Cannot fit within %d weeks without exceeding weekly planned capacity (%.1f hrs/wk)",
+                                durationWeeks, weeklyCapacity))
+                        .build());
+                continue;
+            }
+
+            weekLoad = trialWeekLoad;
+            accumulatedHours = round1(accumulatedHours + gapTotalHours);
+            currentWeekPointer = candidateTasks.get(candidateTasks.size() - 1).getPlannedWeek();
+
+            int mStartWeek = candidateTasks.stream().mapToInt(RoadmapTaskResponse::getPlannedWeek).min().orElse(1);
+            int mEndWeek = candidateTasks.stream().mapToInt(RoadmapTaskResponse::getPlannedWeek).max().orElse(1);
+
+            String milestoneTitle = String.format("Master %s Capability (Target Level %d)", gap.getSkillName(), gap.getRequiredLevel());
+            String milestoneDesc = String.format("Bridge capability gap in %s from %s to required Level %d for %s.",
+                    gap.getSkillName(),
+                    gap.isUnassessed() ? "unassessed baseline" : "current Level " + gap.getCurrentLevel(),
+                    gap.getRequiredLevel(),
+                    career.getTitle());
+
+            scheduledMilestones.add(RoadmapMilestoneResponse.builder()
+                    .skillId(gap.getSkillId())
+                    .skillName(gap.getSkillName())
+                    .title(milestoneTitle)
+                    .description(milestoneDesc)
+                    .targetLevel(gap.getRequiredLevel())
+                    .priority(gap.getPriority())
+                    .estimatedHours(gapTotalHours)
+                    .completedHours(0.0)
+                    .startWeek(mStartWeek)
+                    .endWeek(mEndWeek)
+                    .status("NOT_STARTED")
+                    .completionPercentage(0)
+                    .tasksCount(candidateTasks.size())
+                    .completedTasksCount(0)
+                    .effortProvenance(gap.getEffortProvenance())
+                    .effortConfidence(gap.getEffortConfidence())
+                    .tasks(candidateTasks)
+                    .build());
+        }
+
+        if (scheduledMilestones.isEmpty()) {
+            scheduledMilestones.add(createBenchmarkCapstoneMilestone(career, durationWeeks, weeklyCapacity, planningBudget));
+        }
+
+        int phaseCount = durationMonths == 3 ? 3 : (durationMonths == 6 ? 4 : 5);
+        List<RoadmapPhaseResponse> phases = partitionMilestonesIntoPhases(career, scheduledMilestones, durationWeeks, phaseCount);
+
+        double totalPlannedHours = round1(phases.stream().mapToDouble(RoadmapPhaseResponse::getEstimatedHours).sum());
+        double weeklyPlannedHours = round1(weekLoad[1]);
+        int weeklyUtilization = weeklyCapacity > 0.0 ? (int) Math.round((weeklyPlannedHours / weeklyCapacity) * 100) : 0;
+
+        LocalDate startDate = LocalDate.now();
+        LocalDate expectedEndDate = startDate.plusWeeks(durationWeeks);
+
+        int totalMilestones = phases.stream().mapToInt(p -> p.getMilestones().size()).sum();
+        int totalTasks = phases.stream().flatMap(p -> p.getMilestones().stream()).mapToInt(m -> m.getTasks().size()).sum();
+
+        String gapFingerprint = calculateGapFingerprint(career.getId(), durationMonths, weeklyHours, candidateGaps);
+
+        RoadmapTaskResponse firstTask = phases.isEmpty() || phases.get(0).getMilestones().isEmpty() || phases.get(0).getMilestones().get(0).getTasks().isEmpty()
+                ? null : phases.get(0).getMilestones().get(0).getTasks().get(0);
+        RoadmapMilestoneResponse firstMilestone = phases.isEmpty() || phases.get(0).getMilestones().isEmpty()
+                ? null : phases.get(0).getMilestones().get(0);
+
+        RoadmapCurrentFocusResponse initialFocus = null;
+        RoadmapNextActionResponse initialNextAction = null;
+        if (firstTask != null && firstMilestone != null) {
+            PlannedGap topGap = sortedGaps.isEmpty() ? null : sortedGaps.get(0);
+            String whyItMatters = (topGap != null && topGap.isBlocker() && !topGap.getUnblockedSkills().isEmpty())
+                    ? String.format("Foundational prerequisite for %s. Blocks downstream target-career requirements.",
+                            String.join(", ", topGap.getUnblockedSkills()))
+                    : (topGap != null && topGap.isEssential()
+                        ? "Essential target-career requirement identified by your Phase 4 evaluation."
+                        : "Priority milestone to build practical competence for " + career.getTitle() + ".");
+
+            initialFocus = RoadmapCurrentFocusResponse.builder()
+                    .taskId(firstTask.getId())
+                    .taskTitle(firstTask.getTitle())
+                    .taskType(firstTask.getTaskType())
+                    .milestoneId(firstMilestone.getId())
+                    .milestoneTitle(firstMilestone.getTitle())
+                    .skillId(firstMilestone.getSkillId())
+                    .skillName(firstMilestone.getSkillName())
+                    .plannedWeek(firstTask.getPlannedWeek())
+                    .estimatedHours(firstTask.getEstimatedHours())
+                    .whyThisMatters(whyItMatters)
+                    .unblocksSkills(topGap != null ? topGap.getUnblockedSkills() : Collections.emptyList())
+                    .status("NOT_STARTED")
+                    .build();
+
+            initialNextAction = RoadmapNextActionResponse.builder()
+                    .actionType("START_TASK")
+                    .title("Start: " + firstTask.getTitle())
+                    .description(String.format("Begin Week 1 focus: %s (~%.1f hrs)", firstTask.getTitle(), firstTask.getEstimatedHours()))
+                    .targetTaskId(firstTask.getId())
+                    .targetSkillId(firstMilestone.getSkillId())
+                    .build();
+        }
+
+        int bufferPct = (int) Math.round((1.0 - bufferRatio) * 100.0);
+        Integer readinessInt = gapAnalysis.readinessScore() != null
+                ? gapAnalysis.readinessScore().setScale(0, RoundingMode.HALF_UP).intValue()
+                : null;
+
+        return CareerRoadmapResponse.builder()
+                .careerId(career.getId())
+                .careerTitle(career.getTitle())
+                .careerCategory(career.getCategory())
+                .durationMonths(durationMonths)
+                .durationWeeks(durationWeeks)
+                .weeklyHours(weeklyHours)
+                .availableHours(availableHours)
+                .planningBudgetHours(planningBudget)
+                .weeklyCapacityHours(weeklyCapacity)
+                .weeklyPlannedHours(weeklyPlannedHours)
+                .weeklyUtilization(weeklyUtilization)
+                .capacityBufferRatio(bufferRatio)
+                .plannedHours(totalPlannedHours)
+                .completedHours(0.0)
+                .remainingHours(totalPlannedHours)
+                .startDate(startDate)
+                .expectedEndDate(expectedEndDate)
+                .status("ACTIVE")
+                .adaptiveStatus("ON_TRACK")
+                .algorithmVersion(ALGORITHM_VERSION)
+                .sourceEvaluationId(gapAnalysis.evaluationId())
+                .sourceSnapshotSha256(gapAnalysis.inputSnapshotSha256())
+                .sourceConfigVersion(gapAnalysis.configVersion())
+                .gapFingerprint(gapFingerprint)
+                .currentFocus(initialFocus)
+                .nextBestAction(initialNextAction)
+                .isStale(false)
+                .staleReason(null)
+                .staleReasonCode(null)
+                .hasProvisionalMetadata(provisionalCount > 0)
+                .provisionalSkillCount((int) provisionalCount)
+                .onTrackStatus("ON_TRACK")
+                .onTrackMessage(String.format("Roadmap initialized from Phase 4 evaluation. Plan allocates %.1f hours over %d weeks (%.1f hrs/week with %d%% buffer).",
+                        totalPlannedHours, durationWeeks, weeklyCapacity, bufferPct))
+                .currentCalendarWeek(1)
+                .progressPercentage(0)
+                .totalMilestonesCount(totalMilestones)
+                .completedMilestonesCount(0)
+                .totalTasksCount(totalTasks)
+                .completedTasksCount(0)
+                .deferredGapsCount(deferredGaps.size())
+                .deferredGaps(deferredGaps)
+                .phases(phases)
+                .recentActivity(new ArrayList<>())
+                .overallTimeline(durationMonths + " Months Roadmap")
+                .overallReadiness(readinessInt)
+                .aiExplanation(null)
+                .build();
+    }
+
+    /**
+     * Public helper for adaptive replanning to convert newly unmet Phase 4 gaps into PlannedGap models
+     * ordered by the same deterministic DAG + priority rules.
+     */
+    public List<PlannedGap> buildOrderedPhase4Gaps(TargetGapAnalysisDto gapAnalysis, Set<String> excludeSkillIds) {
+        Map<String, Set<String>> prereqMap = loadActivePrerequisiteMap();
+        List<PlannedGap> all = extractCandidateGapsFromPhase4(gapAnalysis, prereqMap);
+        if (excludeSkillIds != null && !excludeSkillIds.isEmpty()) {
+            all = all.stream()
+                    .filter(g -> !excludeSkillIds.contains(g.getSkillId()))
+                    .collect(Collectors.toList());
+        }
+        return orderGapsByPrerequisitesAndPriority(all);
+    }
+
+    public List<RoadmapTaskResponse> buildTasksForPlannedGap(PlannedGap gap, double maxTaskHours) {
+        return buildTasksForGap(gap, maxTaskHours);
+    }
+
+    public Map<String, Set<String>> loadActivePrerequisiteMap() {
+        List<SkillPrerequisite> allPrereqs = prerequisiteRepository != null
+                ? prerequisiteRepository.findByIsActiveTrueOrderByPriorityOrderAsc()
+                : Collections.emptyList();
+        Map<String, Set<String>> prereqMap = new HashMap<>();
+        for (SkillPrerequisite sp : allPrereqs) {
+            prereqMap.computeIfAbsent(sp.getSkill().getId(), k -> new LinkedHashSet<>())
+                    .add(sp.getPrerequisiteSkill().getId());
+        }
+        return prereqMap;
+    }
+
+    private List<PlannedGap> extractCandidateGapsFromPhase4(
+            TargetGapAnalysisDto gapAnalysis,
+            Map<String, Set<String>> prereqMap) {
+
+        List<PlannedGap> gaps = new ArrayList<>();
+        if (gapAnalysis == null) {
+            return gaps;
+        }
+
+        // Build reverse blocker map (skillId -> skills it unblocks)
+        Map<String, List<String>> unblocksMap = new HashMap<>();
+        if (prerequisiteRepository != null) {
+            for (SkillPrerequisite sp : prerequisiteRepository.findByIsActiveTrueOrderByPriorityOrderAsc()) {
+                String prereqId = sp.getPrerequisiteSkill().getId();
+                String depName = sp.getSkill().getName() != null ? sp.getSkill().getName() : sp.getSkill().getId();
+                unblocksMap.computeIfAbsent(prereqId, k -> new ArrayList<>()).add(depName);
+            }
+        }
+
+        List<CareerReadinessEngine.SkillGapItem> combined = new ArrayList<>();
+        if (gapAnalysis.essentialGaps() != null) combined.addAll(gapAnalysis.essentialGaps());
+        if (gapAnalysis.supportingGaps() != null) combined.addAll(gapAnalysis.supportingGaps());
+        if (gapAnalysis.unassessedSkills() != null) combined.addAll(gapAnalysis.unassessedSkills());
+
+        Set<String> seen = new HashSet<>();
+        for (CareerReadinessEngine.SkillGapItem item : combined) {
+            if (item == null || item.skillId() == null || !seen.add(item.skillId())) {
+                continue;
+            }
+            boolean isUnassessed = item.effectiveProficiency() == null;
+            int requiredLevel = Math.max(1, item.requiredLevel());
+            int levelGap = isUnassessed
+                    ? requiredLevel
+                    : (item.levelDeficit() != null && item.levelDeficit() > 0
+                        ? item.levelDeficit()
+                        : Math.max(1, requiredLevel - item.effectiveProficiency()));
+
+            List<String> unblocked = unblocksMap.getOrDefault(item.skillId(), Collections.emptyList());
+            boolean isBlocker = !unblocked.isEmpty();
+            boolean isEssential = item.isEssential();
+
+            String priority;
+            int priorityRank;
+            if (isEssential && (levelGap >= 2 || isBlocker)) {
+                priority = "CRITICAL";
+                priorityRank = 1;
+            } else if (isEssential) {
+                priority = "HIGH";
+                priorityRank = 2;
+            } else if (levelGap >= 2 || isUnassessed) {
+                priority = "MEDIUM";
+                priorityRank = 3;
+            } else {
+                priority = "LOW";
+                priorityRank = 4;
+            }
+
+            Optional<SkillLearningProfile> profileOpt = learningProfileRepository != null
+                    ? learningProfileRepository.findBySkillIdAndIsActiveTrue(item.skillId())
+                    : Optional.empty();
+
+            int hoursPerLevel = profileOpt.map(SkillLearningProfile::getEstimatedHoursPerLevel)
+                    .orElse(PROVISIONAL_FALLBACK_HOURS_PER_LEVEL);
+            int validationHours = profileOpt.map(SkillLearningProfile::getValidationHours)
+                    .orElse(PROVISIONAL_FALLBACK_VALIDATION_HOURS);
+            String difficulty = profileOpt.map(SkillLearningProfile::getDifficulty)
+                    .orElse(PROVISIONAL_FALLBACK_DIFFICULTY);
+            String effortProvenance = profileOpt.map(p -> p.getProvenance() != null ? p.getProvenance() : "CURATED_V17")
+                    .orElse(EFFORT_PROVENANCE_PROVISIONAL);
+            String effortConfidence = profileOpt.map(p -> p.getConfidence() != null ? p.getConfidence() : "MEDIUM")
+                    .orElse(CONFIDENCE_PROVISIONAL);
+
+            double estimatedEffort = round1((levelGap * hoursPerLevel) + validationHours);
+            Set<String> prereqs = new LinkedHashSet<>(prereqMap.getOrDefault(item.skillId(), Collections.emptySet()));
+
+            gaps.add(PlannedGap.builder()
+                    .skillId(item.skillId())
+                    .skillName(item.skillName() != null ? item.skillName() : item.skillId())
+                    .currentLevel(item.effectiveProficiency()) // strictly NULL when unassessed
+                    .requiredLevel(requiredLevel)
+                    .levelGap(levelGap)
+                    .isUnassessed(isUnassessed)
+                    .isEssential(isEssential)
+                    .priority(priority)
+                    .priorityRank(priorityRank)
+                    .focusFirstRank(isBlocker ? 0 : 999)
+                    .isBlocker(isBlocker)
+                    .unblockedSkills(unblocked)
+                    .estimatedEffort(estimatedEffort)
+                    .difficulty(difficulty)
+                    .effortProvenance(effortProvenance)
+                    .effortConfidence(effortConfidence)
+                    .prerequisites(prereqs)
+                    .build());
+        }
+
+        return gaps;
     }
 
     public CareerRoadmapResponse generateRoadmap(Career career, SkillGapAnalysisResponse gapAnalysis, int durationMonths) {
@@ -97,19 +497,12 @@ public class RoadmapGenerationEngine {
         double weeklyCapacity = round1(weeklyHours * CAPACITY_PLANNING_BUFFER);
 
         // 1. Fetch prerequisites & learning profiles
-        List<SkillPrerequisite> allPrereqs = prerequisiteRepository != null
-                ? prerequisiteRepository.findByIsActiveTrueOrderByPriorityOrderAsc()
-                : Collections.emptyList();
-        Map<String, Set<String>> prereqMap = new HashMap<>();
-        for (SkillPrerequisite sp : allPrereqs) {
-            prereqMap.computeIfAbsent(sp.getSkill().getId(), k -> new LinkedHashSet<>())
-                    .add(sp.getPrerequisiteSkill().getId());
-        }
+        Map<String, Set<String>> prereqMap = loadActivePrerequisiteMap();
 
         // 2. Extract and model actionable gaps
         List<PlannedGap> candidateGaps = extractCandidateGaps(gapAnalysis, prereqMap);
 
-        // 3. Topological sorting & priority ranking
+        // 3. Topological sorting & priority ranking (explicit cycle detection)
         List<PlannedGap> sortedGaps = orderGapsByPrerequisitesAndPriority(candidateGaps);
 
         // 4. Capacity-constrained task creation and week scheduling
@@ -475,12 +868,33 @@ public class RoadmapGenerationEngine {
     private List<PlannedGap> orderGapsByPrerequisitesAndPriority(List<PlannedGap> gaps) {
         if (gaps.isEmpty()) return gaps;
 
-        Set<String> gapSkillIds = gaps.stream().map(PlannedGap::getSkillId).collect(Collectors.toSet());
+        Map<String, PlannedGap> byId = new LinkedHashMap<>();
+        for (PlannedGap g : gaps) {
+            byId.put(g.getSkillId(), g);
+        }
+        Set<String> gapSkillIds = byId.keySet();
 
-        List<PlannedGap> sorted = new ArrayList<>(gaps);
-        sorted.sort((a, b) -> {
-            if (a.getPrerequisites().contains(b.getSkillId())) return 1;
-            if (b.getPrerequisites().contains(a.getSkillId())) return -1;
+        // Build adjacency (prereq -> dependents) and in-degree restricted to candidate gaps
+        Map<String, Set<String>> dependents = new HashMap<>();
+        Map<String, Integer> inDegree = new HashMap<>();
+        for (String id : gapSkillIds) {
+            inDegree.put(id, 0);
+            dependents.put(id, new LinkedHashSet<>());
+        }
+        for (PlannedGap g : gaps) {
+            for (String prereqId : g.getPrerequisites()) {
+                if (gapSkillIds.contains(prereqId) && !prereqId.equals(g.getSkillId())) {
+                    if (dependents.get(prereqId).add(g.getSkillId())) {
+                        inDegree.put(g.getSkillId(), inDegree.get(g.getSkillId()) + 1);
+                    }
+                } else if (prereqId.equals(g.getSkillId())) {
+                    throw new IllegalStateException(
+                            "Prerequisite cycle detected: skill '" + g.getSkillId() + "' references itself as a prerequisite.");
+                }
+            }
+        }
+
+        Comparator<PlannedGap> priorityOrder = (a, b) -> {
             if (a.isBlocker() != b.isBlocker()) {
                 return a.isBlocker() ? -1 : 1;
             }
@@ -496,38 +910,49 @@ public class RoadmapGenerationEngine {
             if (a.getLevelGap() != b.getLevelGap()) {
                 return Integer.compare(b.getLevelGap(), a.getLevelGap());
             }
-            return a.getSkillName().compareToIgnoreCase(b.getSkillName());
-        });
+            int nameCmp = a.getSkillName().compareToIgnoreCase(b.getSkillName());
+            if (nameCmp != 0) return nameCmp;
+            return a.getSkillId().compareTo(b.getSkillId());
+        };
 
-        List<PlannedGap> result = new ArrayList<>();
-        Set<String> scheduled = new HashSet<>();
+        PriorityQueue<PlannedGap> ready = new PriorityQueue<>(priorityOrder);
+        for (PlannedGap g : gaps) {
+            if (inDegree.get(g.getSkillId()) == 0) {
+                ready.add(g);
+            }
+        }
 
-        while (result.size() < sorted.size()) {
-            boolean progress = false;
-            for (PlannedGap candidate : sorted) {
-                if (scheduled.contains(candidate.getSkillId())) continue;
-
-                boolean prereqsSatisfied = candidate.getPrerequisites().stream()
-                        .filter(gapSkillIds::contains)
-                        .allMatch(scheduled::contains);
-
-                if (prereqsSatisfied) {
-                    result.add(candidate);
-                    scheduled.add(candidate.getSkillId());
-                    progress = true;
-                    break;
+        List<PlannedGap> result = new ArrayList<>(gaps.size());
+        while (!ready.isEmpty()) {
+            PlannedGap current = ready.poll();
+            result.add(current);
+            for (String depId : dependents.get(current.getSkillId())) {
+                int updated = inDegree.get(depId) - 1;
+                inDegree.put(depId, updated);
+                if (updated == 0) {
+                    ready.add(byId.get(depId));
                 }
             }
+        }
 
-            if (!progress) {
-                for (PlannedGap candidate : sorted) {
-                    if (!scheduled.contains(candidate.getSkillId())) {
-                        result.add(candidate);
-                        scheduled.add(candidate.getSkillId());
-                        break;
+        if (result.size() < gaps.size()) {
+            List<String> cycleSkills = inDegree.entrySet().stream()
+                    .filter(e -> e.getValue() > 0)
+                    .map(Map.Entry::getKey)
+                    .sorted()
+                    .toList();
+            List<String> cycleEdges = new ArrayList<>();
+            for (String sid : cycleSkills) {
+                for (String prereqId : byId.get(sid).getPrerequisites()) {
+                    if (cycleSkills.contains(prereqId)) {
+                        cycleEdges.add(prereqId + " -> " + sid);
                     }
                 }
             }
+            Collections.sort(cycleEdges);
+            throw new IllegalStateException(
+                    "Prerequisite cycle detected in active skill graph. Affected skills: " + cycleSkills
+                            + "; edges: " + cycleEdges + ". Resolve the dependency cycle before generating a roadmap.");
         }
 
         return result;
@@ -564,6 +989,9 @@ public class RoadmapGenerationEngine {
                     .description(desc)
                     .estimatedHours(learnChunks.get(i))
                     .status("NOT_STARTED")
+                    .sourceRequirementSkillId(gap.getSkillId())
+                    .learningOutcome(buildLearningOutcome("LEARN", gap))
+                    .effortProvenance(gap.getEffortProvenance())
                     .build());
         }
 
@@ -581,6 +1009,9 @@ public class RoadmapGenerationEngine {
                     .description("Complete hands-on technical exercises, algorithms, and modular coding katas implementing " + gap.getSkillName() + ".")
                     .estimatedHours(practiceChunks.get(i))
                     .status("NOT_STARTED")
+                    .sourceRequirementSkillId(gap.getSkillId())
+                    .learningOutcome(buildLearningOutcome("PRACTICE", gap))
+                    .effortProvenance(gap.getEffortProvenance())
                     .build());
         }
 
@@ -598,20 +1029,38 @@ public class RoadmapGenerationEngine {
                     .description("Build a realistic standalone module or micro-project applying " + gap.getSkillName() + " to production requirements.")
                     .estimatedHours(buildChunks.get(i))
                     .status("NOT_STARTED")
+                    .sourceRequirementSkillId(gap.getSkillId())
+                    .learningOutcome(buildLearningOutcome("BUILD", gap))
+                    .effortProvenance(gap.getEffortProvenance())
                     .build());
         }
 
-        // 4. REVIEW Task (certification, quality audit, and evidence update)
+        // 4. REVIEW Task (learning checkpoint; never auto-grants Phase 3 evidence)
         tasks.add(RoadmapTaskResponse.builder()
                 .taskOrder(order++)
                 .taskType("REVIEW")
-                .title("Competency Review & Evidence Verification: " + gap.getSkillName())
-                .description("Conduct unit test coverage, code review, and benchmark verification to certify Level " + gap.getRequiredLevel() + " capability in " + gap.getSkillName() + ".")
+                .title("Competency Review & Evidence Check: " + gap.getSkillName())
+                .description("Review your work against target Level " + gap.getRequiredLevel() + " expectations for " + gap.getSkillName() + ". Submit explicit evidence in Your Skills when ready to update readiness.")
                 .estimatedHours(reviewTotal)
                 .status("NOT_STARTED")
+                .sourceRequirementSkillId(gap.getSkillId())
+                .learningOutcome(buildLearningOutcome("REVIEW", gap))
+                .effortProvenance(gap.getEffortProvenance())
                 .build());
 
         return tasks;
+    }
+
+    private String buildLearningOutcome(String taskType, PlannedGap gap) {
+        String name = gap.getSkillName();
+        int target = gap.getRequiredLevel();
+        return switch (taskType) {
+            case "LEARN" -> String.format("Explain core %s concepts aligned with target Level %d expectations.", name, target);
+            case "PRACTICE" -> String.format("Solve structured %s exercises accurately without step-by-step hints.", name);
+            case "BUILD" -> String.format("Produce a working %s artifact suitable for review (submit separately as skill evidence when ready).", name);
+            case "REVIEW" -> String.format("Self-check readiness against Level %d criteria for %s and decide whether to submit Phase 3 evidence.", target, name);
+            default -> String.format("Build practical capability in %s toward Level %d.", name, target);
+        };
     }
 
     private List<Double> splitHoursIntoChunks(double total, double maxChunk, double preferredMin) {

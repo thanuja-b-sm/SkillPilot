@@ -309,7 +309,7 @@ class RoadmapGenerationEngineTest {
 
         CareerRoadmapResponse response = engine.generateRoadmap(career, analysis, 3, 8);
 
-        assertThat(response.getAlgorithmVersion()).isEqualTo("Adaptive Roadmap v5.0");
+        assertThat(response.getAlgorithmVersion()).isEqualTo("Adaptive Roadmap v6.0");
         assertThat(response.getGapFingerprint()).isNotNull();
         assertThat(response.getCurrentFocus()).isNotNull();
         assertThat(response.getCurrentFocus().getSkillId()).isEqualTo("java");

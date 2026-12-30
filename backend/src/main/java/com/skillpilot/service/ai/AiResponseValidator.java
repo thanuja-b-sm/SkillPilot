@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.net.URI;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -17,6 +18,11 @@ import java.util.regex.Pattern;
 public class AiResponseValidator {
 
     private static final Logger log = LoggerFactory.getLogger(AiResponseValidator.class);
+
+    public static final Set<String> APPROVED_INTERNAL_HOSTS = Set.of(
+            "skillpilot.app",
+            "www.skillpilot.app"
+    );
 
     private static final List<String> PROHIBITED_GUARANTEES = List.of(
             "guaranteed employment",
@@ -61,13 +67,14 @@ public class AiResponseValidator {
                 }
             }
 
-            // Validate URLs: Ensure AI did not hallucinate unverified URLs
+            // Validate URLs structurally: exact allowlist match or exact approved internal hostname only.
+            // Broad substring matching (e.g. contains("skillpilot")) is strictly prohibited.
             if (allowedUrls != null) {
                 var matcher = URL_PATTERN.matcher(clean);
                 while (matcher.find()) {
                     String foundUrl = matcher.group();
-                    if (!allowedUrls.contains(foundUrl) && !foundUrl.contains("skillpilot")) {
-                        log.warn("AI validation rejected: Hallucinated URL detected '{}'", foundUrl);
+                    if (!isAllowedUrl(foundUrl, allowedUrls)) {
+                        log.warn("AI validation rejected: Disallowed or unverified URL detected '{}'", foundUrl);
                         return Optional.empty();
                     }
                 }
@@ -97,6 +104,75 @@ public class AiResponseValidator {
             log.warn("AI response validation/parse error: {}", e.getMessage());
             return Optional.empty();
         }
+    }
+
+    public boolean isAllowedUrl(String rawUrl, Set<String> allowedUrls) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return false;
+        }
+        if (allowedUrls != null && allowedUrls.contains(rawUrl)) {
+            return isSafeHttpUri(rawUrl);
+        }
+        URI uri;
+        try {
+            uri = URI.create(rawUrl.trim());
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+        String scheme = uri.getScheme();
+        if (scheme == null || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) {
+            return false;
+        }
+        if (uri.getRawUserInfo() != null && !uri.getRawUserInfo().isBlank()) {
+            return false;
+        }
+        String host = uri.getHost();
+        if (host == null || host.isBlank()) {
+            return false;
+        }
+        String normalizedHost = host.toLowerCase(Locale.ROOT);
+        return APPROVED_INTERNAL_HOSTS.contains(normalizedHost);
+    }
+
+    private boolean isSafeHttpUri(String rawUrl) {
+        try {
+            URI uri = URI.create(rawUrl.trim());
+            String scheme = uri.getScheme();
+            if (scheme == null || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) {
+                return false;
+            }
+            if (uri.getRawUserInfo() != null && !uri.getRawUserInfo().isBlank()) {
+                return false;
+            }
+            String host = uri.getHost();
+            if (host == null || host.isBlank()) {
+                return false;
+            }
+            String lower = host.toLowerCase(Locale.ROOT);
+            if ("localhost".equals(lower) || lower.endsWith(".localhost") || lower.endsWith(".local")) {
+                return false;
+            }
+            // Strip IPv6 brackets if present
+            String bareHost = (lower.startsWith("[") && lower.endsWith("]"))
+                    ? lower.substring(1, lower.length() - 1)
+                    : lower;
+            // If host is an IP literal, validate strictly using LearningResourceHttpVerifier.isPublicIpAddress
+            // (covers complete RFC1918 10/8, 172.16/12, 192.168/16, loopback, link-local, CGNAT, ULA, IPv4-mapped IPv6)
+            if (isIpLiteral(bareHost)) {
+                java.net.InetAddress addr = java.net.InetAddress.getByName(bareHost);
+                return com.skillpilot.service.LearningResourceHttpVerifier.isPublicIpAddress(addr);
+            }
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean isIpLiteral(String bareHost) {
+        if (bareHost == null || bareHost.isBlank()) return false;
+        if (bareHost.contains(":")) return true; // IPv6 literal
+        return bareHost.matches("^\\d{1,3}(\\.\\d{1,3}){3}$")
+                || bareHost.matches("^(0x[0-9a-f]+|\\d+)$");
     }
 
     private List<String> extractStringList(JsonNode root, String fieldName) {

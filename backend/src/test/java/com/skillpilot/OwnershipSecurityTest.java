@@ -50,7 +50,7 @@ class OwnershipSecurityTest {
                 null,
                 null,
                 null,
-                null,
+                (com.skillpilot.service.guidance.Phase4GuidanceEvaluationService) null,
                 null,
                 null,
                 null

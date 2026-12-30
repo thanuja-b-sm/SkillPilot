@@ -11,6 +11,7 @@ import org.flywaydb.core.api.MigrationState;
 import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -30,7 +31,10 @@ import java.util.Set;
 @Slf4j
 public class FlywayMigrationSafetyConfiguration {
 
-    public static final String LATEST_SCHEMA_VERSION = "48";
+    public static final String LATEST_SCHEMA_VERSION = "50";
+    public static final String PROTECTED_LIVE_SCHEMA = "skillpilot";
+    public static final String LIVE_UPGRADE_ENV = "FLYWAY_ALLOW_LIVE_UPGRADE";
+    public static final String LIVE_UPGRADE_PROPERTY = "skillpilot.flyway.allow-live-upgrade";
     private static final Set<String> DESTRUCTIVE_VERSIONS = Set.of("10", "12", "13", "15", "16", "17");
 
     private static final List<String> V10_DROPPED_TABLES = List.of(
@@ -65,15 +69,22 @@ public class FlywayMigrationSafetyConfiguration {
             "roadmap_phases", "roadmaps", "skill_prerequisites", "skill_learning_profiles");
 
     @Bean
-    FlywayMigrationStrategy safeFlywayMigrationStrategy(DataSource dataSource) {
+    FlywayMigrationStrategy safeFlywayMigrationStrategy(DataSource dataSource, Environment environment) {
         return flyway -> {
-            inspectDatabaseBeforeMigration(dataSource, flyway);
+            boolean allowLiveUpgrade = Boolean.parseBoolean(
+                    environment.getProperty(LIVE_UPGRADE_PROPERTY,
+                            environment.getProperty(LIVE_UPGRADE_ENV, "false")));
+            inspectDatabaseBeforeMigration(dataSource, flyway, allowLiveUpgrade);
             flyway.migrate();
         };
     }
 
     public static void inspectDatabaseBeforeMigration(DataSource dataSource, Flyway flyway) {
-        DatabaseSafetyReport report = inspectReadOnly(dataSource, flyway);
+        inspectDatabaseBeforeMigration(dataSource, flyway, false);
+    }
+
+    public static void inspectDatabaseBeforeMigration(DataSource dataSource, Flyway flyway, boolean allowLiveUpgrade) {
+        DatabaseSafetyReport report = inspectReadOnly(dataSource, flyway, allowLiveUpgrade);
         log.info("Database safety preflight: product={} {}, schema={}, flywayHistory={}, currentVersion={}, pendingCount={}, status={}",
                 report.getDatabaseProduct(), report.getDatabaseVersion(), report.getSchemaName(),
                 report.isHasFlywayHistory(), report.getCurrentVersion(), report.getPendingVersions().size(),
@@ -84,6 +95,10 @@ public class FlywayMigrationSafetyConfiguration {
     }
 
     public static DatabaseSafetyReport inspectReadOnly(DataSource dataSource, Flyway flyway) {
+        return inspectReadOnly(dataSource, flyway, false);
+    }
+
+    public static DatabaseSafetyReport inspectReadOnly(DataSource dataSource, Flyway flyway, boolean allowLiveUpgrade) {
         List<String> reasons = new ArrayList<>();
         List<String> pendingVersions = new ArrayList<>();
         List<String> pendingDestructive = new ArrayList<>();
@@ -175,6 +190,18 @@ public class FlywayMigrationSafetyConfiguration {
                     case "17" -> checkPopulated(connection, tables, V17_ROADMAP_TABLES, "17",
                             "roadmap or skill-prerequisite records slated for rebuild contain data", reasons);
                     default -> reasons.add("An unclassified destructive migration is pending: V" + version);
+                }
+            }
+
+            if (!pendingVersions.isEmpty()
+                    && PROTECTED_LIVE_SCHEMA.equalsIgnoreCase(schemaName)
+                    && !allowLiveUpgrade) {
+                reasons.add("Protected live database '" + schemaName + "' has pending Flyway migration(s): "
+                        + String.join(", ", pendingVersions)
+                        + ". Automatic migration is blocked unless " + LIVE_UPGRADE_ENV + "=true"
+                        + " (or -D" + LIVE_UPGRADE_PROPERTY + "=true) is explicitly authorized after taking a verified backup.");
+                if ("SUPPORTED".equals(compatibilityStatus)) {
+                    compatibilityStatus = "BLOCKED_LIVE_UPGRADE_UNAUTHORIZED";
                 }
             }
 

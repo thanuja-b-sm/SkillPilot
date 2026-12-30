@@ -283,7 +283,8 @@ public class Phase4GuidanceEvaluationService {
                     List.of(),
                     List.of(),
                     List.of(),
-                    false
+                    false,
+                    null
             );
         }
 
@@ -384,7 +385,8 @@ public class Phase4GuidanceEvaluationService {
                 supportingGaps,
                 unassessed,
                 r.metSkills() != null ? r.metSkills() : List.of(),
-                view.snapshotChecksumValid()
+                view.snapshotChecksumValid(),
+                ev.getInputSnapshotSha256()
         );
     }
 

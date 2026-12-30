@@ -32,8 +32,17 @@ public class CareerRoadmapResponse {
     private LocalDate expectedEndDate;
     private String status; // ACTIVE, COMPLETED, ARCHIVED, STALE
     private String algorithmVersion;
+    private String sourceEvaluationId;
+    private String sourceSnapshotSha256;
+    private String sourceConfigVersion;
+    private Double capacityBufferRatio;
+    private Integer versionNumber;
+    private String supersedesRoadmapId;
     private Boolean isStale;
     private String staleReason;
+    private String staleReasonCode;
+    private Boolean hasProvisionalMetadata;
+    private Integer provisionalSkillCount;
     private String onTrackStatus; // ON_TRACK, AT_RISK, BEHIND, COMPLETED
     private String onTrackMessage;
     private Integer currentCalendarWeek;

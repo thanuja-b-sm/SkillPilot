@@ -1,10 +1,12 @@
 package com.skillpilot.entity;
 
+import com.skillpilot.entity.guidance.Phase4GuidanceEvaluation;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -82,6 +84,28 @@ public class Roadmap {
     @Column(name = "adaptive_status", nullable = false, length = 30)
     @Builder.Default
     private String adaptiveStatus = "ON_TRACK";
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "source_evaluation_id")
+    private Phase4GuidanceEvaluation sourceEvaluation;
+
+    @Column(name = "source_snapshot_sha256", length = 64, columnDefinition = "CHAR(64)")
+    private String sourceSnapshotSha256;
+
+    @Column(name = "source_config_version", length = 64)
+    private String sourceConfigVersion;
+
+    @Column(name = "capacity_buffer_ratio", nullable = false, precision = 4, scale = 2)
+    @Builder.Default
+    private BigDecimal capacityBufferRatio = new BigDecimal("0.85");
+
+    @Column(name = "version_number", nullable = false)
+    @Builder.Default
+    private Integer versionNumber = 1;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "supersedes_roadmap_id")
+    private Roadmap supersedesRoadmap;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

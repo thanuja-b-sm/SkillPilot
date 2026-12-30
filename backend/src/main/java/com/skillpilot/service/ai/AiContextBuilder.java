@@ -297,26 +297,44 @@ public class AiContextBuilder {
         List<ResourceGuidanceContext.ResourceItem> items = new ArrayList<>();
         String skillOrTask = "Current Learning Focus";
 
-        if (taskId != null && !taskId.isBlank()) {
-            try {
-                List<LearningResourceResponse> resources = learningResourceService.getResourcesForTask(userId, taskId);
-                for (LearningResourceResponse r : resources) {
-                    int durationHours = r.getEstimatedMinutes() != null ? r.getEstimatedMinutes() / 60 : 5;
-                    items.add(ResourceGuidanceContext.ResourceItem.builder()
-                            .resourceId(r.getId())
-                            .title(r.getTitle())
-                            .provider(r.getProvider())
-                            .url(r.getUrl())
-                            .type(r.getResourceType() != null ? r.getResourceType() : "COURSE")
-                            .costTier(r.getAccessType() != null ? r.getAccessType() : "FREE")
-                            .durationHours(durationHours)
-                            .difficultyLevel(r.getDifficulty() != null ? r.getDifficulty() : "INTERMEDIATE")
-                            .build());
+        try {
+            List<LearningResourceResponse> resources = Collections.emptyList();
+            if (taskId != null && !taskId.isBlank()) {
+                if (skillId != null && !skillId.isBlank()) {
+                    learningResourceService.validateTaskSkillConsistency(userId, taskId, skillId);
                 }
+                resources = learningResourceService.getResourcesForTask(userId, taskId);
                 skillOrTask = "Task: " + taskId;
-            } catch (Exception e) {
-                log.warn("Could not retrieve resources for task {}: {}", taskId, e.getMessage());
+            } else if (skillId != null && !skillId.isBlank()) {
+                resources = learningResourceService.getResourcesForSkill(skillId, userId);
+                skillOrTask = "Skill: " + skillId;
             }
+
+            // Exclude archived/inactive resources, deterministic bounded window (max 5)
+            List<LearningResourceResponse> eligible = resources.stream()
+                    .filter(r -> r != null && "ACTIVE".equalsIgnoreCase(r.getStatus()))
+                    .limit(5)
+                    .toList();
+
+            for (LearningResourceResponse r : eligible) {
+                Integer durationHours = r.getEstimatedMinutes() != null
+                        ? Math.max(1, (int) Math.round(r.getEstimatedMinutes() / 60.0))
+                        : null;
+                items.add(ResourceGuidanceContext.ResourceItem.builder()
+                        .resourceId(r.getId())
+                        .title(r.getTitle())
+                        .provider(r.getProvider())
+                        .url(r.getUrl())
+                        .type(r.getResourceType() != null ? r.getResourceType() : "UNKNOWN")
+                        .costTier(r.getAccessType() != null ? r.getAccessType() : "UNKNOWN")
+                        .durationHours(durationHours)
+                        .difficultyLevel(r.getDifficulty() != null ? r.getDifficulty() : "UNKNOWN")
+                        .verificationStatus(r.getVerificationStatus() != null ? r.getVerificationStatus() : "UNVERIFIED")
+                        .sourceAuthority(r.getSourceAuthority() != null ? r.getSourceAuthority() : "UNKNOWN")
+                        .build());
+            }
+        } catch (Exception e) {
+            log.warn("Could not retrieve resources for user {} task {} skill {}: {}", userId, taskId, skillId, e.getMessage());
         }
 
         String targetCareerTitle = "Target Career";

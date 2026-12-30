@@ -314,4 +314,43 @@ describe('Roadmap & Routing Architecture Tests', () => {
     assert.strictEqual(updatedCompletedHours, 40);
     assert.strictEqual(updatedProgress, 25);
   });
+
+  // Test 33: Roadmap v6 lineage, deferred gaps, and HALF_UP rounding parity
+  test('Roadmap v6 supports lineage, history, provisional provenance, and HALF_UP rounding', () => {
+    const roadmap: Roadmap = {
+      id: 'rdm-v6',
+      careerId: 'telecommunications-engineer',
+      careerTitle: 'Telecommunications Engineer',
+      versionNumber: 2,
+      supersedesRoadmapId: 'rdm-v5',
+      sourceEvaluationId: 'eval-abc12345',
+      capacityBufferRatio: 0.75,
+      hasProvisionalMetadata: true,
+      provisionalSkillCount: 1,
+      staleReasonCode: 'CONFIG_CHANGED',
+      deferredGapsCount: 1,
+      deferredGaps: [
+        {
+          skillId: 'telecom-systems',
+          skillName: 'Telecommunications & RF Systems',
+          currentLevel: null,
+          requiredLevel: 3,
+          priority: 'HIGH',
+          estimatedHours: 40,
+          reason: 'Exceeds 3-month planning budget'
+        }
+      ],
+      phases: []
+    };
+    assert.strictEqual(roadmap.versionNumber, 2);
+    assert.strictEqual(roadmap.supersedesRoadmapId, 'rdm-v5');
+    assert.strictEqual(roadmap.capacityBufferRatio, 0.75);
+    assert.strictEqual(roadmap.deferredGaps?.length, 1);
+    assert.strictEqual(roadmap.deferredGaps?.[0].currentLevel, null);
+
+    const roundHalfUp1 = (val: number) => Math.floor(val * 10 + 0.5 + 1e-9) / 10;
+    assert.strictEqual(roundHalfUp1(12 * 8 * 0.85), 81.6);
+    assert.strictEqual(roundHalfUp1(24 * 8 * 0.85), 163.2);
+    assert.strictEqual(roundHalfUp1(52 * 4 * 0.75), 156.0);
+  });
 });

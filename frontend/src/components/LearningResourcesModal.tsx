@@ -109,6 +109,15 @@ export const LearningResourcesModal: React.FC<LearningResourcesModalProps> = ({
     };
   }, [isOpen, targetId, type]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleOpenLink = (resource: LearningResource) => {
@@ -152,11 +161,73 @@ export const LearningResourcesModal: React.FC<LearningResourcesModalProps> = ({
     try {
       await learningResourceApi.track(
         resource.id,
-        { interactionType: 'OPENED', feedback },
+        { interactionType: feedback, feedback },
         type === 'task' ? targetId : undefined
       );
     } catch {
-      // Ignore background tracking error
+      // Revert optimistic feedback on failure
+      setFeedbackGiven(prev => {
+        const copy = { ...prev };
+        delete copy[resource.id];
+        return copy;
+      });
+    }
+  };
+
+  const renderVerificationBadge = (resource: LearningResource) => {
+    const status = (resource.verificationStatus || 'UNVERIFIED').toUpperCase();
+    switch (status) {
+      case 'VERIFIED':
+        return (
+          <span
+            className="flex items-center gap-1 text-[11px] text-emerald-700 font-semibold"
+            title={resource.lastVerifiedAt ? `HTTP verified at ${resource.lastVerifiedAt}` : 'HTTP verified'}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Verified link
+          </span>
+        );
+      case 'UNAVAILABLE':
+        return (
+          <span
+            className="flex items-center gap-1 text-[11px] text-rose-700 font-semibold"
+            title={resource.verificationFailureReason || 'Resource could not be reached'}
+          >
+            <AlertCircle className="w-3.5 h-3.5" />
+            Unavailable
+          </span>
+        );
+      case 'REDIRECTED':
+        return (
+          <span
+            className="flex items-center gap-1 text-[11px] text-amber-700 font-semibold"
+            title={resource.verificationFailureReason || 'Redirects to another destination'}
+          >
+            <AlertCircle className="w-3.5 h-3.5" />
+            Redirected
+          </span>
+        );
+      case 'CHECK_FAILED':
+      case 'MANUAL_REVIEW_REQUIRED':
+        return (
+          <span
+            className="flex items-center gap-1 text-[11px] text-amber-700 font-semibold"
+            title={resource.verificationFailureReason || 'Manual review required'}
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            Needs review
+          </span>
+        );
+      default:
+        return (
+          <span
+            className="flex items-center gap-1 text-[11px] text-slate-500 font-medium"
+            title="Not yet checked via live HTTP verification"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            Unverified link
+          </span>
+        );
     }
   };
 
@@ -270,14 +341,14 @@ export const LearningResourcesModal: React.FC<LearningResourcesModalProps> = ({
               <BookOpen className="w-8 h-8 text-slate-400 mx-auto" />
               <p className="text-sm font-bold text-slate-700">No resources linked yet</p>
               <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                No verified learning materials are currently attached to this item in the catalog.
+                No learning materials are currently attached to this item in the catalog. Curated coverage for newer skills is still being developed.
               </p>
             </div>
           ) : (
             <div className="space-y-4">
               <div className="flex items-center justify-between text-xs text-slate-500 px-1">
                 <span className="font-medium">
-                  {resources.length} verified {resources.length === 1 ? 'material' : 'materials'} available
+                  {resources.length} catalog {resources.length === 1 ? 'material' : 'materials'} available
                 </span>
                 <span className="text-[11px] text-slate-400">
                   Ranked by relevance & trust
@@ -296,12 +367,17 @@ export const LearningResourcesModal: React.FC<LearningResourcesModalProps> = ({
                     {/* Top Row: Provider, Badges */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md">
+                        <span className="text-[11px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md break-words">
                           {resource.provider}
                         </span>
                         <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-100">
                           {resource.resourceType}
                         </span>
+                        {resource.sourceAuthority && resource.sourceAuthority !== 'UNKNOWN' && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-50 text-slate-600 border border-slate-200">
+                            {resource.sourceAuthority.replace(/_/g, ' ')}
+                          </span>
+                        )}
                         <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${getDifficultyColor(resource.difficulty)}`}>
                           {resource.difficulty.replace('_', ' ')}
                         </span>
@@ -315,12 +391,7 @@ export const LearningResourcesModal: React.FC<LearningResourcesModalProps> = ({
                             ~{resource.estimatedMinutes} min
                           </span>
                         )}
-                        {resource.lastVerifiedAt && (
-                          <span className="flex items-center gap-1 text-[11px] text-emerald-600 font-medium" title="Verified active source">
-                            <ShieldCheck className="w-3.5 h-3.5" />
-                            Verified
-                          </span>
-                        )}
+                        {renderVerificationBadge(resource)}
                       </div>
                     </div>
 
@@ -385,19 +456,23 @@ export const LearningResourcesModal: React.FC<LearningResourcesModalProps> = ({
                       <div className="flex items-center gap-1">
                         <button
                           onClick={() => handleFeedback(resource, 'HELPFUL')}
-                          className={`p-1.5 rounded-lg text-slate-400 hover:text-slate-700 transition cursor-pointer ${
+                          className={`p-2 rounded-lg text-slate-400 hover:text-slate-700 transition cursor-pointer ${
                             feedback === 'HELPFUL' ? 'text-emerald-600 bg-emerald-50' : 'hover:bg-slate-100'
                           }`}
                           title="Helpful resource"
+                          aria-label={`Mark ${resource.title} as helpful`}
+                          aria-pressed={feedback === 'HELPFUL'}
                         >
                           <ThumbsUp className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleFeedback(resource, 'NOT_HELPFUL')}
-                          className={`p-1.5 rounded-lg text-slate-400 hover:text-slate-700 transition cursor-pointer ${
+                          className={`p-2 rounded-lg text-slate-400 hover:text-slate-700 transition cursor-pointer ${
                             feedback === 'NOT_HELPFUL' ? 'text-rose-600 bg-rose-50' : 'hover:bg-slate-100'
                           }`}
                           title="Not helpful"
+                          aria-label={`Mark ${resource.title} as not helpful`}
+                          aria-pressed={feedback === 'NOT_HELPFUL'}
                         >
                           <ThumbsDown className="w-3.5 h-3.5" />
                         </button>

@@ -111,7 +111,8 @@ public final class Phase4Dtos {
             List<CareerReadinessEngine.SkillGapItem> supportingGaps,
             List<CareerReadinessEngine.SkillGapItem> unassessedSkills,
             List<CareerReadinessEngine.MetSkillItem> metSkills,
-            boolean snapshotChecksumValid
+            boolean snapshotChecksumValid,
+            String inputSnapshotSha256
     ) {}
 
     public record GuidanceConfigDto(

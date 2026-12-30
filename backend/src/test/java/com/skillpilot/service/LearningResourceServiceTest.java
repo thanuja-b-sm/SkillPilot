@@ -158,17 +158,61 @@ class LearningResourceServiceTest {
     }
 
     @Test
-    void testAdminVerifyResourceUpdatesTimestampAndActiveStatus() {
-        resource.setStatus(LearningResourceStatus.UNVERIFIED);
+    void testHelpfulAndNotHelpfulFeedbackDoNotRecordOpenedEvent() {
+        when(userRepository.findById("usr-123")).thenReturn(Optional.of(user));
+        when(resourceRepository.findById("res-1")).thenReturn(Optional.of(resource));
+        when(interactionRepository.findByUserIdAndResourceIdAndInteractionType("usr-123", "res-1", LearningResourceInteractionType.HELPFUL))
+                .thenReturn(Optional.empty());
+        when(interactionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        UserResourceTrackRequest req = UserResourceTrackRequest.builder()
+                .interactionType("HELPFUL")
+                .feedback("HELPFUL")
+                .build();
+
+        LearningResourceResponse response = service.trackInteraction("usr-123", "res-1", req);
+
+        assertFalse(response.getIsOpened());
+        assertEquals("HELPFUL", response.getUserFeedback());
+        verify(interactionRepository, times(1)).save(argThat(i ->
+                i.getInteractionType() == LearningResourceInteractionType.HELPFUL
+                        && i.getFeedback() == LearningResourceFeedback.HELPFUL));
+        verifyNoInteractions(taskRepository);
+    }
+
+    @Test
+    void testAdminVerifyResourceUsesHttpVerifierAndDoesNotFakeVerification() {
+        resource.setStatus(LearningResourceStatus.ACTIVE);
+        resource.setVerificationStatus("UNVERIFIED");
+        resource.setLastVerifiedAt(null);
         when(resourceRepository.findById("res-1")).thenReturn(Optional.of(resource));
         when(resourceRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        LearningResourceResponse verified = service.verifyResource("res-1");
+        // Without HTTP verifier injected, must NOT fabricate VERIFIED or lastVerifiedAt
+        LearningResourceResponse unverified = service.verifyResource("res-1");
+        assertEquals("MANUAL_REVIEW_REQUIRED", unverified.getVerificationStatus());
+        assertNull(unverified.getLastVerifiedAt());
 
-        assertNotNull(verified);
-        assertEquals("ACTIVE", verified.getStatus());
-        assertNotNull(verified.getLastVerifiedAt());
-        verify(resourceRepository, times(1)).save(resource);
+        // With mocked HTTP verifier returning VERIFIED, persists verification metadata honestly
+        LearningResourceHttpVerifier mockVerifier = mock(LearningResourceHttpVerifier.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "httpVerifier", mockVerifier);
+        LocalDateTime now = LocalDateTime.now();
+        when(mockVerifier.verify("res-1", resource.getUrl())).thenReturn(
+                LearningResourceHttpVerifier.VerificationResult.builder()
+                        .status("VERIFIED")
+                        .method("HTTP_HEAD")
+                        .httpStatus(200)
+                        .finalCanonicalUrl(resource.getUrl())
+                        .verifierVersion(LearningResourceHttpVerifier.VERIFIER_VERSION)
+                        .attemptedAt(now)
+                        .build());
+
+        LearningResourceResponse verified = service.verifyResource("res-1");
+        assertEquals("VERIFIED", verified.getVerificationStatus());
+        assertEquals("HTTP_HEAD", verified.getVerificationMethod());
+        assertEquals(200, verified.getLastHttpStatus());
+        assertEquals(now, verified.getLastVerifiedAt());
+        verify(resourceRepository, times(2)).save(resource);
     }
 
     @Test

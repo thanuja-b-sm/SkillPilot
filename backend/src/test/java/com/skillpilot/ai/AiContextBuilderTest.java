@@ -159,6 +159,7 @@ class AiContextBuilderTest {
                 .accessType("FREE")
                 .estimatedMinutes(300)
                 .difficulty("BEGINNER")
+                .status("ACTIVE")
                 .build();
 
         when(learningResourceService.getResourcesForTask("user-123", "task-1")).thenReturn(List.of(res));

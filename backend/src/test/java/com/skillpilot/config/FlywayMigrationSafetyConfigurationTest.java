@@ -155,27 +155,100 @@ class FlywayMigrationSafetyConfigurationTest {
         assertFalse(v36Report.isUpgradeBlocked());
         assertEquals("UPGRADE_ALLOWED", v36Report.getCompatibilityStatus());
         assertEquals("36", v36Report.getCurrentVersion());
-        assertEquals("48", v36Report.getTargetVersion());
-        assertEquals(12, v36Report.getPendingVersions().size());
+        assertEquals("50", v36Report.getTargetVersion());
+        assertEquals(14, v36Report.getPendingVersions().size());
 
-        DriverManagerDataSource v39Source = source("upgrade_v39_to_v48");
+        DriverManagerDataSource v39Source = source("upgrade_v39_to_v50");
         flyway(v39Source, "39").migrate();
         var v39Report = FlywayMigrationSafetyConfiguration.inspectReadOnly(v39Source, flyway(v39Source, null));
         assertFalse(v39Report.isUpgradeBlocked());
         assertEquals("UPGRADE_ALLOWED", v39Report.getCompatibilityStatus());
         assertEquals("39", v39Report.getCurrentVersion());
-        assertEquals(9, v39Report.getPendingVersions().size());
+        assertEquals(11, v39Report.getPendingVersions().size());
 
-        DriverManagerDataSource dataSource = source("uptodate_v48");
-        flyway(dataSource, "48").migrate();
+        DriverManagerDataSource dataSource = source("uptodate_v50");
+        flyway(dataSource, "50").migrate();
         Flyway flyway = flyway(dataSource, null);
 
         var report = FlywayMigrationSafetyConfiguration.inspectReadOnly(dataSource, flyway);
         assertFalse(report.isUpgradeBlocked());
         assertEquals("UP_TO_DATE", report.getCompatibilityStatus());
-        assertEquals("48", report.getCurrentVersion());
-        assertEquals("48", report.getTargetVersion());
+        assertEquals("50", report.getCurrentVersion());
+        assertEquals("50", report.getTargetVersion());
         assertTrue(report.getPendingVersions().isEmpty());
+    }
+
+    @Test
+    void blocksPendingUpgradeOnProtectedLiveDatabaseWhenUnauthorized() {
+        DriverManagerDataSource liveLike = namedSource("skillpilot");
+        flyway(liveLike, "48").migrate();
+        Flyway pending = flyway(liveLike, null);
+
+        var report = FlywayMigrationSafetyConfiguration.inspectReadOnly(liveLike, pending, false);
+        assertTrue(report.isUpgradeBlocked());
+        assertEquals("BLOCKED_LIVE_UPGRADE_UNAUTHORIZED", report.getCompatibilityStatus());
+        assertTrue(report.getPendingVersions().contains("V49"));
+
+        FlywayException ex = assertThrows(FlywayException.class,
+                () -> FlywayMigrationSafetyConfiguration.inspectDatabaseBeforeMigration(liveLike, pending, false));
+        assertTrue(ex.getMessage().toLowerCase().contains("skillpilot"));
+        assertTrue(ex.getMessage().contains("V49"));
+        assertTrue(ex.getMessage().contains(FlywayMigrationSafetyConfiguration.LIVE_UPGRADE_ENV));
+    }
+
+    @Test
+    void allowsPendingUpgradeOnProtectedLiveDatabaseWhenExplicitlyAuthorized() {
+        DriverManagerDataSource liveLike = namedSource("SkillPilot");
+        flyway(liveLike, "48").migrate();
+        Flyway pending = flyway(liveLike, null);
+
+        var blockedDefault = FlywayMigrationSafetyConfiguration.inspectReadOnly(liveLike, pending);
+        assertTrue(blockedDefault.isUpgradeBlocked());
+        assertEquals("BLOCKED_LIVE_UPGRADE_UNAUTHORIZED", blockedDefault.getCompatibilityStatus());
+
+        var allowed = FlywayMigrationSafetyConfiguration.inspectReadOnly(liveLike, pending, true);
+        assertFalse(allowed.isUpgradeBlocked());
+        assertEquals("UPGRADE_ALLOWED", allowed.getCompatibilityStatus());
+        assertTrue(allowed.getPendingVersions().contains("V49"));
+        assertDoesNotThrow(() -> FlywayMigrationSafetyConfiguration.inspectDatabaseBeforeMigration(liveLike, pending, true));
+    }
+
+    @Test
+    void allowsProtectedLiveDatabaseWhenNoPendingMigrationsExist() {
+        DriverManagerDataSource liveUpToDate = namedSource("SKILLPILOT");
+        flyway(liveUpToDate, "50").migrate();
+        Flyway flyway = flyway(liveUpToDate, null);
+
+        var report = FlywayMigrationSafetyConfiguration.inspectReadOnly(liveUpToDate, flyway, false);
+        assertFalse(report.isUpgradeBlocked());
+        assertEquals("UP_TO_DATE", report.getCompatibilityStatus());
+        assertTrue(report.getPendingVersions().isEmpty());
+        assertDoesNotThrow(() -> FlywayMigrationSafetyConfiguration.inspectDatabaseBeforeMigration(liveUpToDate, flyway, false));
+    }
+
+    @Test
+    void preservesExistingBehaviorForDisposableDatabases() {
+        for (String name : new String[]{"skillpilot_stage71_verify", "skillpilot_test_guard", "skillpilot_e2e_guard"}) {
+            DriverManagerDataSource ds = namedSource(name);
+            flyway(ds, "48").migrate();
+            Flyway pending = flyway(ds, null);
+
+            var report = FlywayMigrationSafetyConfiguration.inspectReadOnly(ds, pending, false);
+            assertFalse(report.isUpgradeBlocked(), "Expected disposable DB to remain allowed: " + name);
+            assertEquals("UPGRADE_ALLOWED", report.getCompatibilityStatus());
+            assertTrue(report.getPendingVersions().contains("V49"));
+        }
+    }
+
+    private static DriverManagerDataSource namedSource(String name) {
+        DriverManagerDataSource ds = new DriverManagerDataSource("jdbc:h2:mem:" + name
+                + ";DB_CLOSE_DELAY=-1;MODE=MySQL;CASE_INSENSITIVE_IDENTIFIERS=TRUE", "sa", "");
+        try (Connection c = ds.getConnection(); Statement s = c.createStatement()) {
+            s.execute("DROP ALL OBJECTS");
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to reset H2 database " + name, e);
+        }
+        return ds;
     }
 
     private static DriverManagerDataSource source(String suffix) {

@@ -160,19 +160,21 @@ public class PromptTemplateRegistry {
         try {
             String jsonContext = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(ctx);
             String userPrompt =
-                    "CONTEXT: Authoritative Learning Resources Catalog (Verified Resources):\n" + jsonContext + "\n\n" +
+                    "CONTEXT: SkillPilot Learning Resources Catalog (check each entry's verificationStatus honestly):\n" + jsonContext + "\n\n" +
                     "TASK: Recommend which resource the student should start with for " + escape(ctx.getSkillOrTaskTitle()) + " and compare them.\n" +
                     "CRITICAL RULES:\n" +
-                    "- Mention ONLY resources supplied in the context list above. Never invent external URLs, courses, or platforms.\n" +
-                    "- If the list is empty or insufficient, explicitly declare: 'No verified resources currently in catalog.'\n" +
+                    "- Mention ONLY resources supplied in the context list above. Never invent external URLs, providers, durations, or free/paid labels.\n" +
+                    "- Do NOT claim a resource is 'verified' unless its verificationStatus in context is explicitly 'VERIFIED'.\n" +
+                    "- Do NOT claim completing a resource proves skill proficiency or automatically updates Phase 4 readiness.\n" +
+                    "- If the list is empty or insufficient, explicitly declare: 'No suitable resources currently in catalog.'\n" +
                     "REQUIRED JSON SCHEMA:\n" +
                     "{\n" +
                     "  \"title\": \"Resource Guidance for " + escape(ctx.getSkillOrTaskTitle()) + "\",\n" +
                     "  \"summary\": \"Clear recommendation on the optimal starting resource.\",\n" +
-                    "  \"keyPoints\": [\"Comparison of difficulty and duration\", \"Alignment with task outcomes\"],\n" +
+                    "  \"keyPoints\": [\"Comparison of difficulty and duration when known\", \"Alignment with task outcomes\"],\n" +
                     "  \"nextStep\": \"Begin recommended resource through the deterministic resource launcher.\",\n" +
-                    "  \"limitations\": [\"Catalog scope limitations\"],\n" +
-                    "  \"groundedFacts\": [\"Fact: Verified catalog entries evaluated\"]\n" +
+                    "  \"limitations\": [\"Catalog scope and verification-status limitations\"],\n" +
+                    "  \"groundedFacts\": [\"Fact: Catalog entries evaluated with their recorded verificationStatus\"]\n" +
                     "}";
 
             return AiPrompt.builder()

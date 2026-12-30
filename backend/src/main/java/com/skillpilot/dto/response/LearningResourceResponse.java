@@ -25,6 +25,14 @@ public class LearningResourceResponse {
     private String source;
     private String status;
     private LocalDateTime lastVerifiedAt;
+    private String verificationStatus;
+    private String verificationMethod;
+    private LocalDateTime lastVerificationAttemptAt;
+    private Integer lastHttpStatus;
+    private String finalCanonicalUrl;
+    private String verificationFailureReason;
+    private String verifierVersion;
+    private String sourceAuthority;
 
     // Contextual recommendation fields
     private String relevance; // PRIMARY, SECONDARY, REFERENCE
