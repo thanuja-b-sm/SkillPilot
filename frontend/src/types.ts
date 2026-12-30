@@ -12,6 +12,7 @@ export type PageId =
   | 'support'
   | 'assessment-v2'
   | 'evidence'
+  | 'guidance'
   | 'admin';
 
 export type UserRole = 'guest' | 'student' | 'admin';

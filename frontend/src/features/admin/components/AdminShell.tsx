@@ -30,6 +30,7 @@ export type AdminWorkspaceKey =
   | 'overview'
   | 'analytics'
   | 'matching'
+  | 'guidance-config'
   | 'ai'
   | 'assessment'
   | 'evidence'
@@ -64,7 +65,7 @@ export const ADMIN_WORKSPACE_KEYS: AdminWorkspaceKey[] = [
   'careers', 'skills', 'assessment', 'evidence', 'resources',
   'ingestion', 'integrity',
   'overview', 'users', 'support', 'operations', 'audit',
-  'analytics', 'matching', 'ai'
+  'analytics', 'matching', 'guidance-config', 'ai'
 ];
 
 interface AdminShellProps {
@@ -219,6 +220,12 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           key: 'matching',
           label: 'Matching Engine',
           description: 'Inspect and publish deterministic career matching configurations.',
+          icon: Sliders,
+        },
+        {
+          key: 'guidance-config',
+          label: 'Guidance Config (V2)',
+          description: 'Inspect and version Phase 4 Suitability and Readiness parameters.',
           icon: Sliders,
         },
         {

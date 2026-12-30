@@ -116,7 +116,10 @@ test.describe('Phase 3: Progressive Assessment, Skill Evidence & Admin Verificat
     await expect(evCard).toContainText('Status: Unverified');
 
     // --- 5. Admin verifies evidence in /admin?workspace=evidence ---
-    const adminCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const adminCtx = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      baseURL: process.env.E2E_BASE_URL || 'http://127.0.0.1:3000',
+    });
     const adminPage = await adminCtx.newPage();
 
     await adminPage.goto('/login');

@@ -31,6 +31,9 @@ const SupportQueueWorkspace = lazy(() =>
 const MatchingConfigWorkspace = lazy(() =>
   import('../features/admin/workspaces/MatchingConfigWorkspace').then(m => ({ default: m.MatchingConfigWorkspace }))
 );
+const AdminGuidanceConfigWorkspace = lazy(() =>
+  import('../features/admin/workspaces/AdminGuidanceConfigWorkspace').then(m => ({ default: m.AdminGuidanceConfigWorkspace }))
+);
 const DatasetIntegrityWorkspace = lazy(() =>
   import('../features/admin/workspaces/DatasetIntegrityWorkspace').then(m => ({ default: m.DatasetIntegrityWorkspace }))
 );
@@ -127,6 +130,7 @@ export const AdminDashboardPage: React.FC = () => {
         )}
         {activeWorkspace === 'analytics' && <ProductAnalyticsWorkspace adminCenter={adminCenter} />}
         {activeWorkspace === 'matching' && <MatchingConfigWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'guidance-config' && <AdminGuidanceConfigWorkspace />}
         {activeWorkspace === 'ai' && <AiControlWorkspace adminCenter={adminCenter} />}
         {activeWorkspace === 'assessment' && <AssessmentWorkspace adminCenter={adminCenter} />}
         {activeWorkspace === 'evidence' && <AdminEvidenceQueueWorkspace />}

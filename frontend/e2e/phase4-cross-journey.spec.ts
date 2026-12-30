@@ -88,7 +88,7 @@ test.describe('Phase 4 Checkpoint D: Cross-User Admin -> Student Browser E2E (is
     adminPage.once('dialog', async dialog => {
       await dialog.accept();
     });
-    await adminPage.getByRole('button', { name: /Promote & Publish Approved Records/i }).click();
+    await adminPage.getByRole('button', { name: /Publish \d+ Selected Approved Record\(s\)/i }).click();
     await expect(adminPage.locator('body')).toContainText(/Published 1 records as version|Integrity:/i, {
       timeout: 15_000,
     });

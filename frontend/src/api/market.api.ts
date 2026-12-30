@@ -70,7 +70,53 @@ export const marketApi = {
     });
   },
 
-  publishStagedCareers: (payload?: { versionName?: string; description?: string; notes?: string }): Promise<{
+  getPublishPreview: (recordIds?: string[]): Promise<{
+    currentActiveVersion: string;
+    proposedVersion: string;
+    currentActiveCareerCount: number;
+    projectedActiveCareerCount: number;
+    approvedTotalCount: number;
+    approvedReadyCount: number;
+    approvedIncompleteCount: number;
+    pendingReviewCount: number;
+    rejectedCount: number;
+    publishedCount: number;
+    newCareersCount: number;
+    updatedCareersCount: number;
+    newRiasecProfilesCount: number;
+    missingRiasecProfilesCount: number;
+    excludedSourceSkillsCount: number;
+    validationWarnings: string[];
+    approvedRecords: Array<{
+      id: string;
+      source: string;
+      sourceVersion?: string | null;
+      triggerType?: string | null;
+      sourceExternalId: string;
+      proposedCareerId?: string | null;
+      proposedTitle: string;
+      proposedCategory: string;
+      reviewedBy?: string | null;
+      reviewedAt?: string | null;
+      changeType: string;
+      readyForPublication: boolean;
+      validationIssues: string[];
+      hasPhase4Riasec: boolean;
+      riasecComplete: boolean;
+      riasecNormalized?: Record<string, number> | null;
+      pendingSourceSkillsCount: number;
+      hasOverlapWarning: boolean;
+      existingCareerMappingsCount: number;
+      selected: boolean;
+    }>;
+  }> => {
+    const qs = recordIds && recordIds.length > 0
+      ? `?${recordIds.map(id => `recordIds=${encodeURIComponent(id)}`).join('&')}`
+      : '';
+    return apiClient.get(`/api/admin/ingestion/publish/preview${qs}`);
+  },
+
+  publishStagedCareers: (payload?: { versionName?: string; description?: string; notes?: string; recordIds?: string[] }): Promise<{
     status: string;
     newVersion: string;
     versionNumber: string;
@@ -145,5 +191,62 @@ export const marketApi = {
 
   deleteCareerAlias: (id: string): Promise<void> => {
     return apiClient.delete<void>(`/api/admin/mappings/aliases/${id}`);
+  },
+
+  // Phase 4 V46 Skill & Career-Skill Requirement Curation APIs
+  getCurationSkillProposals: (status?: string): Promise<Array<{
+    id: string;
+    proposedSkillId: string;
+    name: string;
+    categoryId: string;
+    definition: string;
+    relatedSkillIdsJson?: string | null;
+    sourceProvider: string;
+    sourceVersion: string;
+    evidenceJson?: string | null;
+    rationale?: string | null;
+    reviewStatus: string;
+    reviewNote?: string | null;
+    reviewedBy?: string | null;
+    reviewedAt?: string | null;
+    publishedAt?: string | null;
+  }>> => {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    return apiClient.get(`/api/admin/ingestion/curation/skills${qs}`);
+  },
+
+  getCurationRequirementProposals: (status?: string, careerId?: string): Promise<Array<{
+    id: string;
+    careerId: string;
+    skillId: string;
+    isNewSkillProposal: boolean;
+    proposedRequiredLevel: number;
+    proposedIsEssential: boolean;
+    sourceProvider: string;
+    sourceVersion: string;
+    evidenceJson?: string | null;
+    rationale?: string | null;
+    reviewStatus: string;
+    reviewNote?: string | null;
+    reviewedBy?: string | null;
+    reviewedAt?: string | null;
+    publishedAt?: string | null;
+  }>> => {
+    const params = new URLSearchParams();
+    if (status) params.append('status', status);
+    if (careerId) params.append('careerId', careerId);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return apiClient.get(`/api/admin/ingestion/curation/requirements${qs}`);
+  },
+
+  reviewCurationSkillProposal: (id: string, action: 'APPROVE' | 'REJECT', note?: string) => {
+    return apiClient.post(`/api/admin/ingestion/curation/skills/${encodeURIComponent(id)}/review`, { action, note });
+  },
+
+  reviewCurationRequirementProposal: (
+    id: string,
+    payload: { action: 'APPROVE' | 'REJECT'; editedLevel?: number; editedIsEssential?: boolean; note?: string }
+  ) => {
+    return apiClient.post(`/api/admin/ingestion/curation/requirements/${encodeURIComponent(id)}/review`, payload);
   }
 };

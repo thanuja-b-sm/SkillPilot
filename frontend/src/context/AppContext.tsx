@@ -58,6 +58,7 @@ const getPathForPage = (page: PageId): string => {
   if (page === 'support') return '/support';
   if (page === 'assessment-v2') return '/assessment-v2';
   if (page === 'evidence') return '/evidence';
+  if (page === 'guidance') return '/guidance';
   return `/${page}`;
 };
 
@@ -81,6 +82,7 @@ const getPageFromPath = (path: string): PageId => {
   if (clean === '/support') return 'support';
   if (clean === '/assessment-v2') return 'assessment-v2';
   if (clean === '/evidence') return 'evidence';
+  if (clean === '/guidance') return 'guidance';
   if (clean === '/admin') return 'admin';
   return 'landing';
 };
