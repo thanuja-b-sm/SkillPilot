@@ -137,7 +137,7 @@ class RoadmapV6Phase4IntegrationTest {
 
         CareerRoadmapResponse res = service.generateAndPersistRoadmap("u-1", 6, 8, new BigDecimal("0.85"));
 
-        assertThat(res.getAlgorithmVersion()).isEqualTo("Adaptive Roadmap v6.0");
+        assertThat(res.getAlgorithmVersion()).isEqualTo("Adaptive Roadmap v7.0");
         assertThat(res.getSourceEvaluationId()).isEqualTo(evalId);
         assertThat(res.getSourceSnapshotSha256()).isEqualTo(sha);
         assertThat(res.getSourceConfigVersion()).isEqualTo("phase4-v1.0");

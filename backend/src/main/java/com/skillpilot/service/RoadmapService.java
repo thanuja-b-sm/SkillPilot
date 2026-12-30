@@ -116,6 +116,17 @@ public class RoadmapService {
     @Transactional
     public CareerRoadmapResponse generateAndPersistRoadmap(
             String userId, Integer durationMonths, Integer weeklyHours, BigDecimal requestedBufferRatio) {
+        return generateAndPersistRoadmap(userId, durationMonths, weeklyHours, requestedBufferRatio, null, null);
+    }
+
+    @Transactional
+    public CareerRoadmapResponse generateAndPersistRoadmap(
+            String userId,
+            Integer durationMonths,
+            Integer weeklyHours,
+            BigDecimal requestedBufferRatio,
+            String desiredLevel,
+            String personalInstructions) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
 
@@ -165,13 +176,25 @@ public class RoadmapService {
             roadmapRepository.save(superseded);
         }
 
-        // Run deterministic v6.0 generator against Phase 4 gaps
-        CareerRoadmapResponse generated = roadmapGenerationEngine.generateRoadmapFromPhase4(
-                career, gapAnalysis, duration, hours, bufferRatio);
+        // Run deterministic v7.0 personalized generator against Phase 4 gaps
+        CareerRoadmapResponse generated;
+        try {
+            generated = roadmapGenerationEngine.generateRoadmapFromPhase4(
+                    career, gapAnalysis, duration, hours, bufferRatio, desiredLevel, personalInstructions);
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException(ex.getMessage());
+        }
+
+        String prefJson = null;
+        try {
+            if (generated.getPreferenceSignals() != null && !generated.getPreferenceSignals().isEmpty()) {
+                prefJson = objectMapper.writeValueAsString(generated.getPreferenceSignals());
+            }
+        } catch (Exception ignored) {}
 
         Phase4GuidanceEvaluation sourceEval = resolveEvaluationEntity(gapAnalysis.evaluationId());
 
-        // Map and persist new Roadmap entity with full Phase 4 lineage
+        // Map and persist new Roadmap entity with full Phase 4 & personalization lineage
         Roadmap roadmap = Roadmap.builder()
                 .id(UUID.randomUUID().toString())
                 .user(user)
@@ -195,6 +218,15 @@ public class RoadmapService {
                 .capacityBufferRatio(bufferRatio)
                 .versionNumber(nextVersion)
                 .supersedesRoadmap(superseded)
+                .startingLevel(generated.getStartingLevel())
+                .desiredLevel(generated.getDesiredLevel())
+                .personalInstructions(generated.getPersonalInstructions())
+                .structuredPreferencesJson(prefJson)
+                .feasibilityStatus(generated.getFeasibilityStatus())
+                .estimatedRequiredHours(generated.getEstimatedRequiredHours() != null
+                        ? BigDecimal.valueOf(generated.getEstimatedRequiredHours()).setScale(1, RoundingMode.HALF_UP)
+                        : null)
+                .planningRationale(generated.getPlanningRationale())
                 .build();
 
         List<RoadmapPhase> phaseEntities = new ArrayList<>();
@@ -978,7 +1010,10 @@ public class RoadmapService {
         Integer duration = request != null ? request.getDurationMonths() : null;
         Integer hours = request != null ? request.getWeeklyHours() : null;
         BigDecimal buffer = request != null ? request.getCapacityBufferRatio() : null;
-        CareerRoadmapResponse newRoadmap = generateAndPersistRoadmap(userId, duration, hours, buffer);
+        String desiredLevel = request != null ? request.getDesiredLevel() : null;
+        String personalInstructions = request != null ? request.getPersonalInstructions() : null;
+        CareerRoadmapResponse newRoadmap = generateAndPersistRoadmap(
+                userId, duration, hours, buffer, desiredLevel, personalInstructions);
 
         Roadmap activeRoadmap = roadmapRepository.findById(newRoadmap.getId()).orElse(null);
         if (activeRoadmap != null) {
@@ -1448,6 +1483,14 @@ public class RoadmapService {
                 .capacityBufferRatio(bufferRatio)
                 .versionNumber(roadmap.getVersionNumber() != null ? roadmap.getVersionNumber() : 1)
                 .supersedesRoadmapId(roadmap.getSupersedesRoadmap() != null ? roadmap.getSupersedesRoadmap().getId() : null)
+                .startingLevel(roadmap.getStartingLevel())
+                .desiredLevel(roadmap.getDesiredLevel())
+                .personalInstructions(roadmap.getPersonalInstructions())
+                .preferenceSignals(parsePreferenceSignals(roadmap.getStructuredPreferencesJson()))
+                .feasibilityStatus(roadmap.getFeasibilityStatus())
+                .estimatedRequiredHours(roadmap.getEstimatedRequiredHours() != null
+                        ? roadmap.getEstimatedRequiredHours().doubleValue() : null)
+                .planningRationale(roadmap.getPlanningRationale())
                 .sourceEvaluationId(roadmap.getSourceEvaluation() != null ? roadmap.getSourceEvaluation().getId() : null)
                 .sourceSnapshotSha256(roadmap.getSourceSnapshotSha256())
                 .sourceConfigVersion(roadmap.getSourceConfigVersion())
@@ -1748,6 +1791,17 @@ public class RoadmapService {
                 .completedTasksCount((int) tasks.stream().filter(t -> "COMPLETED".equals(t.getStatus())).count())
                 .tasks(tasks)
                 .build();
+    }
+
+    private List<String> parsePreferenceSignals(String json) {
+        if (json == null || json.isBlank()) {
+            return Collections.emptyList();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {});
+        } catch (Exception ex) {
+            return Collections.emptyList();
+        }
     }
 
     private String escapeJson(String raw) {

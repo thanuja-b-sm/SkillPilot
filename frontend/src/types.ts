@@ -441,6 +441,17 @@ export interface CareerRoadmap {
   capacityBufferRatio?: number;
   versionNumber?: number;
   supersedesRoadmapId?: string | null;
+  startingLevel?: string | null;
+  desiredLevel?: string | null;
+  personalInstructions?: string | null;
+  preferenceSignals?: string[];
+  pacingProfile?: string | null;
+  feasibilityStatus?: 'REALISTIC' | 'STRETCHED' | 'NOT_FEASIBLE' | string | null;
+  estimatedRequiredHours?: number | null;
+  feasibilityMessage?: string | null;
+  suggestedDurationMonths?: number | null;
+  suggestedWeeklyHours?: number | null;
+  planningRationale?: string | null;
   gapFingerprint?: string | null;
   adaptiveStatus?: 'ON_TRACK' | 'AT_RISK' | 'BEHIND' | 'ADAPTED' | 'STALE' | 'COMPLETED' | string;
   currentFocus?: RoadmapCurrentFocus | null;

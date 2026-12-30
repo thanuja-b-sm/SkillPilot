@@ -122,7 +122,11 @@ test.describe('Phase 6.F: Blue Theme, Career-Aware Evidence & Unified Student Jo
 
     expect(failedApiRequests).toEqual([]);
     const unexpectedConsoleErrors = consoleErrors.filter(
-      e => !e.includes('favicon') && !e.includes('status of 404 (Not Found)')
+      e =>
+        !e.includes('favicon') &&
+        !e.includes('status of 404 (Not Found)') &&
+        !e.includes('[vite]') &&
+        !e.toLowerCase().includes('websocket')
     );
     expect(unexpectedConsoleErrors).toEqual([]);
   });

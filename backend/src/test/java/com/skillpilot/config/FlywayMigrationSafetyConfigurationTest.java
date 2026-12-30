@@ -155,26 +155,26 @@ class FlywayMigrationSafetyConfigurationTest {
         assertFalse(v36Report.isUpgradeBlocked());
         assertEquals("UPGRADE_ALLOWED", v36Report.getCompatibilityStatus());
         assertEquals("36", v36Report.getCurrentVersion());
-        assertEquals("50", v36Report.getTargetVersion());
-        assertEquals(14, v36Report.getPendingVersions().size());
+        assertEquals("52", v36Report.getTargetVersion());
+        assertEquals(16, v36Report.getPendingVersions().size());
 
-        DriverManagerDataSource v39Source = source("upgrade_v39_to_v50");
+        DriverManagerDataSource v39Source = source("upgrade_v39_to_v52");
         flyway(v39Source, "39").migrate();
         var v39Report = FlywayMigrationSafetyConfiguration.inspectReadOnly(v39Source, flyway(v39Source, null));
         assertFalse(v39Report.isUpgradeBlocked());
         assertEquals("UPGRADE_ALLOWED", v39Report.getCompatibilityStatus());
         assertEquals("39", v39Report.getCurrentVersion());
-        assertEquals(11, v39Report.getPendingVersions().size());
+        assertEquals(13, v39Report.getPendingVersions().size());
 
-        DriverManagerDataSource dataSource = source("uptodate_v50");
-        flyway(dataSource, "50").migrate();
+        DriverManagerDataSource dataSource = source("uptodate_v52");
+        flyway(dataSource, "52").migrate();
         Flyway flyway = flyway(dataSource, null);
 
         var report = FlywayMigrationSafetyConfiguration.inspectReadOnly(dataSource, flyway);
         assertFalse(report.isUpgradeBlocked());
         assertEquals("UP_TO_DATE", report.getCompatibilityStatus());
-        assertEquals("50", report.getCurrentVersion());
-        assertEquals("50", report.getTargetVersion());
+        assertEquals("52", report.getCurrentVersion());
+        assertEquals("52", report.getTargetVersion());
         assertTrue(report.getPendingVersions().isEmpty());
     }
 
@@ -216,7 +216,7 @@ class FlywayMigrationSafetyConfigurationTest {
     @Test
     void allowsProtectedLiveDatabaseWhenNoPendingMigrationsExist() {
         DriverManagerDataSource liveUpToDate = namedSource("SKILLPILOT");
-        flyway(liveUpToDate, "50").migrate();
+        flyway(liveUpToDate, "52").migrate();
         Flyway flyway = flyway(liveUpToDate, null);
 
         var report = FlywayMigrationSafetyConfiguration.inspectReadOnly(liveUpToDate, flyway, false);

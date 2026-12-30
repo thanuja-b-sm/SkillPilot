@@ -31,7 +31,7 @@ import java.util.Set;
 @Slf4j
 public class FlywayMigrationSafetyConfiguration {
 
-    public static final String LATEST_SCHEMA_VERSION = "50";
+    public static final String LATEST_SCHEMA_VERSION = "52";
     public static final String PROTECTED_LIVE_SCHEMA = "skillpilot";
     public static final String LIVE_UPGRADE_ENV = "FLYWAY_ALLOW_LIVE_UPGRADE";
     public static final String LIVE_UPGRADE_PROPERTY = "skillpilot.flyway.allow-live-upgrade";

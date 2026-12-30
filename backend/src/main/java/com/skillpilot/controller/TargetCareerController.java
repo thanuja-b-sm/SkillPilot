@@ -1,12 +1,12 @@
 package com.skillpilot.controller;
 
+import com.skillpilot.dto.guidance.Phase4Dtos;
 import com.skillpilot.dto.request.TargetCareerRequest;
-import com.skillpilot.dto.response.SkillGapAnalysisResponse;
 import com.skillpilot.dto.response.TargetCareerHistoryResponse;
 import com.skillpilot.dto.response.TargetCareerResponse;
 import com.skillpilot.security.SecurityUser;
-import com.skillpilot.service.SkillGapService;
 import com.skillpilot.service.TargetCareerService;
+import com.skillpilot.service.guidance.Phase4GuidanceEvaluationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -20,7 +20,7 @@ import java.util.List;
 public class TargetCareerController {
 
     private final TargetCareerService targetCareerService;
-    private final SkillGapService skillGapService;
+    private final Phase4GuidanceEvaluationService phase4GuidanceEvaluationService;
 
     @PutMapping("/api/user/target-career")
     public ResponseEntity<TargetCareerResponse> setTargetCareer(
@@ -48,18 +48,28 @@ public class TargetCareerController {
         return ResponseEntity.ok(targetCareerService.getTargetHistory(securityUser.getId()));
     }
 
+    /**
+     * @deprecated Use {@code GET /api/v2/guidance/target/gap} directly.
+     * Retained as a Phase 4-backed alias; zero legacy SkillGapService computation remains.
+     */
+    @Deprecated
     @GetMapping("/api/user/target-career/skill-gap")
-    public ResponseEntity<SkillGapAnalysisResponse> getTargetCareerSkillGap(
+    public ResponseEntity<Phase4Dtos.TargetGapAnalysisDto> getTargetCareerSkillGap(
             @AuthenticationPrincipal SecurityUser securityUser) {
-        SkillGapAnalysisResponse response = skillGapService.getSkillGapForTargetCareer(securityUser.getId());
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(
+                phase4GuidanceEvaluationService.getTargetGapSnapshot(securityUser.getId()));
     }
 
+    /**
+     * @deprecated Use {@code GET /api/v2/guidance/careers/{careerId}} directly.
+     * Retained as a Phase 4-backed alias; zero legacy SkillGapService computation remains.
+     */
+    @Deprecated
     @GetMapping("/api/careers/{careerId}/skill-gap")
-    public ResponseEntity<SkillGapAnalysisResponse> getCareerSkillGap(
+    public ResponseEntity<Phase4Dtos.GuidanceEvaluationDto> getCareerSkillGap(
             @AuthenticationPrincipal SecurityUser securityUser,
             @PathVariable String careerId) {
-        SkillGapAnalysisResponse response = skillGapService.getSkillGapForCareer(securityUser.getId(), careerId);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(Phase4Dtos.GuidanceEvaluationDto.from(
+                phase4GuidanceEvaluationService.getCurrentForCareer(securityUser.getId(), careerId)));
     }
 }

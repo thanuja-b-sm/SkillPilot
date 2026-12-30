@@ -38,6 +38,17 @@ public class CareerRoadmapResponse {
     private Double capacityBufferRatio;
     private Integer versionNumber;
     private String supersedesRoadmapId;
+    private String startingLevel;
+    private String desiredLevel;
+    private String personalInstructions;
+    private List<String> preferenceSignals;
+    private String pacingProfile;
+    private String feasibilityStatus; // REALISTIC, STRETCHED, NOT_FEASIBLE
+    private Double estimatedRequiredHours;
+    private String feasibilityMessage;
+    private Integer suggestedDurationMonths;
+    private Integer suggestedWeeklyHours;
+    private String planningRationale;
     private Boolean isStale;
     private String staleReason;
     private String staleReasonCode;

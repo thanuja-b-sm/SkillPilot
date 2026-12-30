@@ -6,7 +6,6 @@ import com.skillpilot.repository.CareerRepository;
 import com.skillpilot.repository.UserTargetCareerRepository;
 import com.skillpilot.service.LearningResourceService;
 import com.skillpilot.service.RoadmapService;
-import com.skillpilot.service.SkillGapService;
 import com.skillpilot.service.ai.AiContextBuilder;
 import com.skillpilot.service.ai.AiResponseValidator;
 import com.skillpilot.service.guidance.Phase4GuidanceEvaluationService;
@@ -71,7 +70,6 @@ class AiStage73IntegrityTest {
 
         AiContextBuilder builder = new AiContextBuilder(
                 Mockito.mock(Phase4GuidanceEvaluationService.class),
-                Mockito.mock(SkillGapService.class),
                 Mockito.mock(RoadmapService.class),
                 Mockito.mock(MarketIntelligenceService.class),
                 lrs,
@@ -116,7 +114,6 @@ class AiStage73IntegrityTest {
 
         AiContextBuilder builder = new AiContextBuilder(
                 Mockito.mock(Phase4GuidanceEvaluationService.class),
-                Mockito.mock(SkillGapService.class),
                 Mockito.mock(RoadmapService.class),
                 Mockito.mock(MarketIntelligenceService.class),
                 lrs,

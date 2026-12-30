@@ -34,7 +34,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class RoadmapGenerationEngine {
 
-    public static final String ALGORITHM_VERSION = "Adaptive Roadmap v6.0";
+    public static final String ALGORITHM_VERSION = "Adaptive Roadmap v7.0";
     public static final double CAPACITY_PLANNING_BUFFER = 0.85; // Default 85% planned, 15% buffer
 
     // Centralized provisional fallback constants for skills lacking skill_learning_profiles (e.g., 10 V46 skills).
@@ -89,7 +89,8 @@ public class RoadmapGenerationEngine {
     }
 
     /**
-     * Authoritative Stage 7.2 generator consuming Phase 4 TargetGapAnalysisDto directly.
+     * Authoritative Stage 7.2/8.4 generator consuming Phase 4 TargetGapAnalysisDto directly
+     * (backward-compatible 5-arg overload defaulting to INTERMEDIATE goal & no free-text preferences).
      */
     public CareerRoadmapResponse generateRoadmapFromPhase4(
             Career career,
@@ -97,6 +98,23 @@ public class RoadmapGenerationEngine {
             int durationMonths,
             int weeklyHours,
             BigDecimal capacityBufferRatio) {
+        return generateRoadmapFromPhase4(career, gapAnalysis, durationMonths, weeklyHours,
+                capacityBufferRatio, RoadmapPersonalizationPlanner.LEVEL_INTERMEDIATE, null);
+    }
+
+    /**
+     * Personalized Adaptive Roadmap v7.0 generator.
+     * Materially differentiates task mix, pacing, chunk sizing, consolidation/validation depth,
+     * and feasibility across desiredLevel, durationMonths, weeklyHours, and personalInstructions.
+     */
+    public CareerRoadmapResponse generateRoadmapFromPhase4(
+            Career career,
+            TargetGapAnalysisDto gapAnalysis,
+            int durationMonths,
+            int weeklyHours,
+            BigDecimal capacityBufferRatio,
+            String desiredLevel,
+            String personalInstructions) {
 
         if (gapAnalysis == null || !gapAnalysis.hasEvaluation()) {
             throw new IllegalArgumentException("Phase 4 evaluation is required before generating a roadmap.");
@@ -117,18 +135,48 @@ public class RoadmapGenerationEngine {
         }
         double bufferRatio = bufferBd.doubleValue();
 
+        String startingLevel = RoadmapPersonalizationPlanner.deriveStartingLevel(gapAnalysis);
+        String normalizedDesired = RoadmapPersonalizationPlanner.normalizeDesiredLevel(desiredLevel);
+        String cleanInstructions = (personalInstructions != null && !personalInstructions.isBlank())
+                ? personalInstructions.trim() : null;
+        RoadmapPersonalizationPlanner.StructuredPreferences prefs =
+                RoadmapPersonalizationPlanner.parseInstructions(cleanInstructions);
+
         int durationWeeks = durationMonths == 3 ? 12 : (durationMonths == 6 ? 24 : 52);
         double availableHours = (double) (durationWeeks * weeklyHours);
         double planningBudget = round1(availableHours * bufferRatio);
         double weeklyCapacity = round1(weeklyHours * bufferRatio);
 
+        RoadmapPersonalizationPlanner.TaskMix taskMix = RoadmapPersonalizationPlanner.computeTaskMix(
+                durationMonths, weeklyHours, weeklyCapacity, normalizedDesired, prefs);
+
         Map<String, Set<String>> prereqMap = loadActivePrerequisiteMap();
         List<PlannedGap> candidateGaps = extractCandidateGapsFromPhase4(gapAnalysis, prereqMap);
+        for (PlannedGap gap : candidateGaps) {
+            int adjustedTarget = RoadmapPersonalizationPlanner.resolveTargetLevel(
+                    gap.getRequiredLevel() != null ? gap.getRequiredLevel() : 3,
+                    gap.isEssential(),
+                    normalizedDesired);
+            int curLevel = gap.getCurrentLevel() != null ? gap.getCurrentLevel() : 0;
+            int effectiveLevelGap = gap.isUnassessed()
+                    ? Math.max(1, adjustedTarget)
+                    : Math.max(1, adjustedTarget - curLevel);
+            gap.setRequiredLevel(adjustedTarget);
+            gap.setLevelGap(effectiveLevelGap);
+            gap.setEstimatedEffort(round1(gap.getEstimatedEffort() * taskMix.effortDepthMultiplier()));
+        }
         List<PlannedGap> sortedGaps = orderGapsByPrerequisitesAndPriority(candidateGaps);
 
         long provisionalCount = candidateGaps.stream()
                 .filter(g -> EFFORT_PROVENANCE_PROVISIONAL.equals(g.getEffortProvenance()))
                 .count();
+
+        double totalEstimatedRequiredHours = round1(sortedGaps.stream()
+                .mapToDouble(PlannedGap::getEstimatedEffort).sum());
+        RoadmapPersonalizationPlanner.FeasibilityResult feasibility =
+                RoadmapPersonalizationPlanner.assessFeasibility(
+                        totalEstimatedRequiredHours, planningBudget,
+                        durationMonths, durationWeeks, weeklyHours, bufferRatio, normalizedDesired);
 
         double[] weekLoad = new double[durationWeeks + 1];
         List<RoadmapMilestoneResponse> scheduledMilestones = new ArrayList<>();
@@ -136,13 +184,10 @@ public class RoadmapGenerationEngine {
         double accumulatedHours = 0.0;
         int currentWeekPointer = 1;
 
-        double maxTaskHours = Math.min(weeklyCapacity, 3.5);
-        if (weeklyCapacity <= 3.5) {
-            maxTaskHours = Math.min(weeklyCapacity, 2.0);
-        }
+        double maxTaskHours = taskMix.maxTaskHours();
 
         for (PlannedGap gap : sortedGaps) {
-            List<RoadmapTaskResponse> candidateTasks = buildTasksForGap(gap, maxTaskHours);
+            List<RoadmapTaskResponse> candidateTasks = buildTasksForGap(gap, maxTaskHours, taskMix);
             double gapTotalHours = round1(candidateTasks.stream().mapToDouble(RoadmapTaskResponse::getEstimatedHours).sum());
 
             if (round1(accumulatedHours + gapTotalHours) > planningBudget) {
@@ -318,6 +363,20 @@ public class RoadmapGenerationEngine {
                 .sourceSnapshotSha256(gapAnalysis.inputSnapshotSha256())
                 .sourceConfigVersion(gapAnalysis.configVersion())
                 .gapFingerprint(gapFingerprint)
+                .startingLevel(startingLevel)
+                .desiredLevel(normalizedDesired)
+                .personalInstructions(cleanInstructions)
+                .preferenceSignals(prefs.matchedSignals())
+                .pacingProfile(taskMix.pacingProfile())
+                .feasibilityStatus(feasibility.status())
+                .estimatedRequiredHours(feasibility.estimatedRequiredHours())
+                .feasibilityMessage(feasibility.message())
+                .suggestedDurationMonths(feasibility.suggestedDurationMonths())
+                .suggestedWeeklyHours(feasibility.suggestedWeeklyHours())
+                .planningRationale(RoadmapPersonalizationPlanner.buildRationale(
+                        career.getTitle(), startingLevel, normalizedDesired,
+                        durationMonths, weeklyHours, taskMix, feasibility, prefs,
+                        scheduledMilestones.size(), deferredGaps.size(), provisionalCount))
                 .currentFocus(initialFocus)
                 .nextBestAction(initialNextAction)
                 .isStale(false)
@@ -959,12 +1018,23 @@ public class RoadmapGenerationEngine {
     }
 
     private List<RoadmapTaskResponse> buildTasksForGap(PlannedGap gap, double maxTaskHours) {
+        return buildTasksForGap(gap, maxTaskHours, null);
+    }
+
+    private List<RoadmapTaskResponse> buildTasksForGap(
+            PlannedGap gap,
+            double maxTaskHours,
+            RoadmapPersonalizationPlanner.TaskMix mix) {
         List<RoadmapTaskResponse> tasks = new ArrayList<>();
         double totalHours = gap.getEstimatedEffort();
 
-        double learnTotal = round1(totalHours * 0.25);
-        double practiceTotal = round1(totalHours * 0.25);
-        double buildTotal = round1(totalHours * 0.35);
+        double learnRatio = mix != null ? mix.learnRatio() : 0.25;
+        double practiceRatio = mix != null ? mix.practiceRatio() : 0.25;
+        double buildRatio = mix != null ? mix.buildRatio() : 0.35;
+
+        double learnTotal = Math.max(1.0, round1(totalHours * learnRatio));
+        double practiceTotal = Math.max(1.0, round1(totalHours * practiceRatio));
+        double buildTotal = Math.max(1.0, round1(totalHours * buildRatio));
         double reviewTotal = round1(totalHours - (learnTotal + practiceTotal + buildTotal));
         if (reviewTotal < 1.0) reviewTotal = 1.0;
 
@@ -1035,18 +1105,24 @@ public class RoadmapGenerationEngine {
                     .build());
         }
 
-        // 4. REVIEW Task (learning checkpoint; never auto-grants Phase 3 evidence)
-        tasks.add(RoadmapTaskResponse.builder()
-                .taskOrder(order++)
-                .taskType("REVIEW")
-                .title("Competency Review & Evidence Check: " + gap.getSkillName())
-                .description("Review your work against target Level " + gap.getRequiredLevel() + " expectations for " + gap.getSkillName() + ". Submit explicit evidence in Your Skills when ready to update readiness.")
-                .estimatedHours(reviewTotal)
-                .status("NOT_STARTED")
-                .sourceRequirementSkillId(gap.getSkillId())
-                .learningOutcome(buildLearningOutcome("REVIEW", gap))
-                .effortProvenance(gap.getEffortProvenance())
-                .build());
+        // 4. REVIEW Tasks (split into checkpoints <= maxTaskHours; never auto-grants Phase 3 evidence)
+        List<Double> reviewChunks = splitHoursIntoChunks(reviewTotal, maxTaskHours, 1.0);
+        for (int i = 0; i < reviewChunks.size(); i++) {
+            String title = reviewChunks.size() == 1
+                    ? "Competency Review & Evidence Check: " + gap.getSkillName()
+                    : String.format("Competency Review (Part %d): %s", i + 1, gap.getSkillName());
+            tasks.add(RoadmapTaskResponse.builder()
+                    .taskOrder(order++)
+                    .taskType("REVIEW")
+                    .title(title)
+                    .description("Review your work against target Level " + gap.getRequiredLevel() + " expectations for " + gap.getSkillName() + ". Submit explicit evidence in Your Skills when ready to update readiness.")
+                    .estimatedHours(reviewChunks.get(i))
+                    .status("NOT_STARTED")
+                    .sourceRequirementSkillId(gap.getSkillId())
+                    .learningOutcome(buildLearningOutcome("REVIEW", gap))
+                    .effortProvenance(gap.getEffortProvenance())
+                    .build());
+        }
 
         return tasks;
     }

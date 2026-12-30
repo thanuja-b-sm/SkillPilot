@@ -80,6 +80,8 @@ export const RoadmapPage: React.FC = () => {
   // Generation & preferences config
   const [selectedDuration, setSelectedDuration] = useState<3 | 6 | 12>(6);
   const [selectedWeeklyHours, setSelectedWeeklyHours] = useState<number>(8);
+  const [selectedDesiredLevel, setSelectedDesiredLevel] = useState<'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'VERY_ADVANCED'>('INTERMEDIATE');
+  const [personalInstructions, setPersonalInstructions] = useState<string>('');
   const [configuredBufferRatio, setConfiguredBufferRatio] = useState<number>(0.85);
   const [bufferConfigLoaded, setBufferConfigLoaded] = useState<boolean>(false);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
@@ -178,7 +180,12 @@ export const RoadmapPage: React.FC = () => {
   }, [userRole]);
 
   // Generate roadmap action
-  const handleGenerate = async (duration: number, weeklyHours: number) => {
+  const handleGenerate = async (
+    duration: number,
+    weeklyHours: number,
+    desiredLevel?: string,
+    instructions?: string
+  ) => {
     if (!selectedTargetCareer) {
       showToast('Please select your target career first.', 'warning');
       navigateTo('target');
@@ -187,11 +194,16 @@ export const RoadmapPage: React.FC = () => {
 
     setIsGenerating(true);
     try {
-      const generated = await roadmapApi.generate(duration, weeklyHours);
+      const generated = await roadmapApi.generate(
+        duration,
+        weeklyHours,
+        undefined,
+        desiredLevel || selectedDesiredLevel,
+        instructions !== undefined ? instructions : personalInstructions
+      );
       setRoadmap(generated);
       setIsRegenModalOpen(false);
-      showToast(`${duration}-month roadmap created successfully!`, 'success');
-      // Expand first phase
+      showToast(`${duration}-month personalized roadmap created!`, 'success');
       if (generated.phases && generated.phases.length > 0) {
         setExpandedPhases({ [generated.phases[0].id]: true });
       }
@@ -832,7 +844,7 @@ export const RoadmapPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 print:hidden">
             <button
               onClick={triggerRoadmapAiExplanation}
               className="inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer"
@@ -862,6 +874,14 @@ export const RoadmapPage: React.FC = () => {
               <Calendar className="w-3.5 h-3.5" /> History
             </button>
             <button
+              onClick={() => window.print()}
+              data-testid="print-roadmap-btn"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 transition cursor-pointer"
+              title="Print a clean summary of this roadmap"
+            >
+              Print Summary
+            </button>
+            <button
               onClick={() => navigateTo('gap-analysis')}
               className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs rounded-xl border border-blue-200 transition cursor-pointer"
             >
@@ -869,6 +889,52 @@ export const RoadmapPage: React.FC = () => {
             </button>
           </div>
         </div>
+        {(roadmap.desiredLevel || roadmap.feasibilityStatus || roadmap.planningRationale) && (
+          <div
+            data-testid="roadmap-personalization-summary"
+            className="p-4 bg-blue-50/60 border border-blue-200 rounded-2xl space-y-2 text-xs text-slate-700"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {roadmap.startingLevel && (
+                <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 font-semibold text-slate-700">
+                  Start: {roadmap.startingLevel.replace('_', ' ')}
+                </span>
+              )}
+              {roadmap.desiredLevel && (
+                <span className="px-2.5 py-1 rounded-full bg-blue-600 font-bold text-white">
+                  Goal: {roadmap.desiredLevel.replace('_', ' ')}
+                </span>
+              )}
+              {roadmap.feasibilityStatus && (
+                <span
+                  data-testid="roadmap-feasibility-badge"
+                  className={`px-2.5 py-1 rounded-full font-bold border ${
+                    roadmap.feasibilityStatus === 'REALISTIC'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : roadmap.feasibilityStatus === 'STRETCHED'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-rose-50 text-rose-700 border-rose-200'
+                  }`}
+                >
+                  Feasibility: {roadmap.feasibilityStatus.replace('_', ' ')}
+                </span>
+              )}
+              {roadmap.estimatedRequiredHours != null && (
+                <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 font-semibold text-slate-600">
+                  Est. required: {roadmap.estimatedRequiredHours} hrs
+                </span>
+              )}
+              {roadmap.preferenceSignals && roadmap.preferenceSignals.length > 0 && (
+                <span className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 font-semibold text-indigo-700">
+                  Preferences: {roadmap.preferenceSignals.join(', ')}
+                </span>
+              )}
+            </div>
+            {roadmap.planningRationale && (
+              <p className="text-[11px] leading-relaxed text-slate-600">{roadmap.planningRationale}</p>
+            )}
+          </div>
+        )}
         <div className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-600 flex items-start gap-2">
           <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
           <span>
@@ -1657,15 +1723,16 @@ export const RoadmapPage: React.FC = () => {
 
       {/* REGENERATION MODAL */}
       {isRegenModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 md:p-8 space-y-6 shadow-xl border border-slate-200">
+        <div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
+          <div className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 md:p-8 space-y-5 shadow-xl border border-slate-200">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-xl font-bold text-slate-950">Regenerate Roadmap</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Recalculate plan from current skill evidence</p>
+                <p className="text-xs text-slate-500 mt-0.5">Personalize duration, capacity, target proficiency, and study preferences</p>
               </div>
-              <button 
+              <button
                 onClick={() => setIsRegenModalOpen(false)}
+                aria-label="Close regenerate modal"
                 className="p-2 text-slate-400 hover:text-slate-600 rounded-full"
               >
                 <X className="w-5 h-5" />
@@ -1675,16 +1742,50 @@ export const RoadmapPage: React.FC = () => {
             <div className="space-y-4">
               <div className="space-y-2">
                 <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
-                  Roadmap Duration
+                  1. Desired Proficiency Level
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {[
+                    { id: 'BEGINNER' as const, label: 'Beginner', desc: 'Build foundational understanding and guided introductory practice.' },
+                    { id: 'INTERMEDIATE' as const, label: 'Intermediate', desc: 'Develop independent working knowledge and meaningful projects.' },
+                    { id: 'ADVANCED' as const, label: 'Advanced', desc: 'Handle complex problems and substantial integrated projects.' },
+                    { id: 'VERY_ADVANCED' as const, label: 'Very Advanced', desc: 'Deep specialization, complex systems, and advanced problem-solving.' }
+                  ].map(lvl => (
+                    <button
+                      key={lvl.id}
+                      type="button"
+                      data-testid={`regen-level-${lvl.id}`}
+                      onClick={() => setSelectedDesiredLevel(lvl.id)}
+                      className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                        selectedDesiredLevel === lvl.id
+                          ? 'border-blue-600 bg-blue-50 text-blue-900'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{lvl.label}</div>
+                      <div className="text-[11px] opacity-80 mt-0.5 leading-snug">{lvl.desc}</div>
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[10px] text-slate-500">
+                  Selecting a target level sets your learning goal; it does not certify or alter your verified skill evidence.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+                  2. Roadmap Duration
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {[3, 6, 12].map(m => (
                     <button
                       key={m}
+                      type="button"
+                      data-testid={`regen-duration-${m}`}
                       onClick={() => setSelectedDuration(m as 3 | 6 | 12)}
-                      className={`p-3 rounded-xl border text-center font-bold text-xs transition ${
-                        selectedDuration === m 
-                          ? 'border-blue-600 bg-blue-50 text-blue-700' 
+                      className={`p-3 rounded-xl border text-center font-bold text-xs transition cursor-pointer ${
+                        selectedDuration === m
+                          ? 'border-blue-600 bg-blue-50 text-blue-700'
                           : 'border-slate-200 bg-white text-slate-700'
                       }`}
                     >
@@ -1696,7 +1797,7 @@ export const RoadmapPage: React.FC = () => {
 
               <div className="space-y-2">
                 <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
-                  Weekly Learning Capacity
+                  3. Weekly Learning Capacity
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[
@@ -1707,8 +1808,10 @@ export const RoadmapPage: React.FC = () => {
                   ].map(opt => (
                     <button
                       key={opt.h}
+                      type="button"
+                      data-testid={`regen-hours-${opt.h}`}
                       onClick={() => setSelectedWeeklyHours(opt.h)}
-                      className={`p-2.5 rounded-xl border text-center text-xs transition ${
+                      className={`p-2.5 rounded-xl border text-center text-xs transition cursor-pointer ${
                         selectedWeeklyHours === opt.h
                           ? 'border-blue-600 bg-blue-50 text-blue-700 font-bold'
                           : 'border-slate-200 bg-white text-slate-700'
@@ -1720,6 +1823,49 @@ export const RoadmapPage: React.FC = () => {
                     </button>
                   ))}
                 </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <label htmlFor="regen-custom-hours" className="text-[11px] font-semibold text-slate-600">
+                    Custom (2–60 hrs/wk):
+                  </label>
+                  <input
+                    id="regen-custom-hours"
+                    type="number"
+                    min={2}
+                    max={60}
+                    value={selectedWeeklyHours}
+                    onChange={e => setSelectedWeeklyHours(Math.min(60, Math.max(2, Number(e.target.value) || 2)))}
+                    className="w-20 px-2.5 py-1 text-xs rounded-lg border border-slate-300 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="regen-personal-instructions" className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+                  4. Personal Instructions (Optional)
+                </label>
+                <textarea
+                  id="regen-personal-instructions"
+                  data-testid="regen-instructions-input"
+                  rows={2}
+                  maxLength={1000}
+                  value={personalInstructions}
+                  onChange={e => setPersonalInstructions(e.target.value)}
+                  placeholder="e.g., I have university lectures so avoid heavy weekdays. Prefer hands-on projects and testing."
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-slate-700 space-y-1">
+                <div className="font-bold text-slate-900">Selected Requirements Summary</div>
+                <div>
+                  Goal: <strong>{selectedDesiredLevel.replace('_', ' ')}</strong> &middot;{' '}
+                  Duration: <strong>{selectedDuration} months</strong> &middot;{' '}
+                  Capacity: <strong>{selectedWeeklyHours} hrs/wk</strong>{' '}
+                  (~{(Math.floor(selectedWeeklyHours * (selectedDuration === 3 ? 12 : selectedDuration === 6 ? 24 : 52) * configuredBufferRatio * 10 + 0.5 + 1e-9) / 10)} hrs buffered budget)
+                </div>
+                {personalInstructions.trim() && (
+                  <div className="text-slate-600 italic truncate">&ldquo;{personalInstructions.trim()}&rdquo;</div>
+                )}
               </div>
 
               <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-800">
@@ -1735,9 +1881,10 @@ export const RoadmapPage: React.FC = () => {
                 Cancel
               </button>
               <button
-                onClick={() => handleGenerate(selectedDuration, selectedWeeklyHours)}
+                data-testid="regen-submit-btn"
+                onClick={() => handleGenerate(selectedDuration, selectedWeeklyHours, selectedDesiredLevel, personalInstructions)}
                 disabled={isGenerating}
-                className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-2"
+                className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer"
               >
                 {isGenerating && <Loader2 className="w-4 h-4 animate-spin" />}
                 Generate New Plan

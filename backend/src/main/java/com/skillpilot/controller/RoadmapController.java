@@ -56,7 +56,10 @@ public class RoadmapController {
         Integer duration = request != null ? request.getDurationMonths() : null;
         Integer hours = request != null ? request.getWeeklyHours() : null;
         BigDecimal buffer = request != null ? request.getCapacityBufferRatio() : null;
-        CareerRoadmapResponse response = roadmapService.generateAndPersistRoadmap(securityUser.getId(), duration, hours, buffer);
+        String desiredLevel = request != null ? request.getDesiredLevel() : null;
+        String instructions = request != null ? request.getPersonalInstructions() : null;
+        CareerRoadmapResponse response = roadmapService.generateAndPersistRoadmap(
+                securityUser.getId(), duration, hours, buffer, desiredLevel, instructions);
         return ResponseEntity.ok(response);
     }
 

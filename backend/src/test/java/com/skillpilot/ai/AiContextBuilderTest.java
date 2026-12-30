@@ -34,8 +34,6 @@ class AiContextBuilderTest {
     @Mock
     private Phase4GuidanceEvaluationService guidanceEvaluationService;
     @Mock
-    private SkillGapService skillGapService;
-    @Mock
     private RoadmapService roadmapService;
     @Mock
     private MarketIntelligenceService marketIntelligenceService;
@@ -53,7 +51,6 @@ class AiContextBuilderTest {
         MockitoAnnotations.openMocks(this);
         contextBuilder = new AiContextBuilder(
                 guidanceEvaluationService,
-                skillGapService,
                 roadmapService,
                 marketIntelligenceService,
                 learningResourceService,
@@ -172,5 +169,60 @@ class AiContextBuilderTest {
         assertThat(item.getUrl()).isEqualTo("https://coursera.org/learn/sql-data-science");
         assertThat(item.getCostTier()).isEqualTo("FREE");
         assertThat(item.getDurationHours()).isEqualTo(5); // 300 min / 60
+    }
+
+    @Test
+    @DisplayName("Phase 4 skill gap context preserves NULL currentLevel for unassessed skills")
+    void skillGapContextPreservesNullForUnassessed() {
+        var gapItem = new CareerReadinessEngine.SkillGapItem(
+                "bq", "BigQuery", 3, null, null, true,
+                GuidanceEnums.SkillGapStatus.UNASSESSED, false,
+                null, null, null, false, false, List.of()
+        );
+        var targetSnap = new com.skillpilot.dto.guidance.Phase4Dtos.TargetGapAnalysisDto(
+                "data-analyst", "Data Analyst", "Data & Analytics",
+                "MANUAL", null, null, true, false, null, "ev-1", null,
+                "phase4-v1.0", "readiness-v1", new java.math.BigDecimal("85.00"),
+                new java.math.BigDecimal("50.00"), GuidanceEnums.ReadinessBand.DEVELOPING,
+                new java.math.BigDecimal("50.00"),
+                new CareerReadinessEngine.VerificationSummary(0, 0, 1, java.math.BigDecimal.ZERO, 0, 0, 0, java.math.BigDecimal.ZERO),
+                1, 1, 0, 0, List.of(), List.of(), List.of(gapItem), List.of(), true, "abc"
+        );
+        when(guidanceEvaluationService.getTargetGapSnapshot("user-123")).thenReturn(targetSnap);
+
+        SkillGapExplanationContext ctx = contextBuilder.buildSkillGapExplanationContext("user-123", null, "bq");
+        assertThat(ctx.getSkillId()).isEqualTo("bq");
+        assertThat(ctx.getRequiredLevel()).isEqualTo(3);
+        assertThat(ctx.getCurrentLevel()).isNull(); // NEVER coerced to 0
+        assertThat(ctx.getStatus()).isEqualTo("UNASSESSED");
+        assertThat(ctx.getEvidenceSource()).isEqualTo("UNASSESSED");
+    }
+
+    @Test
+    @DisplayName("Career assistant context formats unassessed skills honestly without L0")
+    void careerAssistantContextDoesNotCoerceNullToZero() {
+        var gapItem = new CareerReadinessEngine.SkillGapItem(
+                "k8s", "Kubernetes", 3, null, null, true,
+                GuidanceEnums.SkillGapStatus.UNASSESSED, false,
+                null, null, null, false, false, List.of()
+        );
+        var targetSnap = new com.skillpilot.dto.guidance.Phase4Dtos.TargetGapAnalysisDto(
+                "cloud-eng", "Cloud Engineer", "Infrastructure",
+                "MANUAL", null, null, true, false, null, "ev-2", null,
+                "phase4-v1.0", "readiness-v1", null, null,
+                GuidanceEnums.ReadinessBand.NO_SKILL_EVIDENCE,
+                java.math.BigDecimal.ZERO,
+                new CareerReadinessEngine.VerificationSummary(0, 0, 1, java.math.BigDecimal.ZERO, 0, 0, 0, java.math.BigDecimal.ZERO),
+                1, 1, 0, 0, List.of(), List.of(), List.of(gapItem), List.of(), true, "def"
+        );
+        when(userTargetCareerRepository.findByUserId("user-123")).thenReturn(Optional.empty());
+        when(guidanceEvaluationService.listCurrent("user-123")).thenReturn(List.of());
+        when(guidanceEvaluationService.getTargetGapSnapshot("user-123")).thenReturn(targetSnap);
+        when(roadmapService.getRoadmapForUser("user-123")).thenReturn(null);
+
+        CareerAssistantContext ctx = contextBuilder.buildCareerAssistantContext("user-123", "What next?", List.of());
+        assertThat(ctx.getProminentSkillGaps()).hasSize(1);
+        assertThat(ctx.getProminentSkillGaps().get(0)).contains("Unassessed");
+        assertThat(ctx.getProminentSkillGaps().get(0)).doesNotContain("L0");
     }
 }

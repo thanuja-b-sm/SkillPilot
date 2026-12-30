@@ -107,6 +107,28 @@ public class Roadmap {
     @JoinColumn(name = "supersedes_roadmap_id")
     private Roadmap supersedesRoadmap;
 
+    @Column(name = "starting_level", length = 24)
+    private String startingLevel;
+
+    @Column(name = "desired_level", length = 24)
+    private String desiredLevel;
+
+    @Column(name = "personal_instructions", columnDefinition = "TEXT")
+    private String personalInstructions;
+
+    @Column(name = "structured_preferences_json", columnDefinition = "TEXT")
+    private String structuredPreferencesJson;
+
+    @Column(name = "feasibility_status", length = 24)
+    private String feasibilityStatus;
+
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.DECIMAL)
+    @Column(name = "estimated_required_hours", precision = 6, scale = 1)
+    private BigDecimal estimatedRequiredHours;
+
+    @Column(name = "planning_rationale", columnDefinition = "TEXT")
+    private String planningRationale;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

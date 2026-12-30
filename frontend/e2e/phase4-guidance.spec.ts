@@ -36,11 +36,9 @@ test.describe('Phase 4: Independent Career Suitability & Readiness (/guidance) E
     expect(payload[0]).not.toHaveProperty('overallScore');
     expect(payload[0]).not.toHaveProperty('fitScore');
 
-    // Scatter plot & comparison table visible
-    await expect(page.getByTestId('guidance-scatter-plot')).toBeVisible();
+    // Comparison table visible (scatter plot is collapsed by default in Phase 6.F UX)
     await expect(page.getByTestId('guidance-comparison-table')).toBeVisible();
-    await expect(page.getByTestId('guidance-comparison-table')).toContainText('Readiness on Assessed Skills');
-    await expect(page.getByTestId('guidance-comparison-table')).toContainText('Overall Requirement Fulfillment');
+    await expect(page.getByTestId('guidance-comparison-table')).toContainText('Current Skills Readiness');
 
     // Change sort selector independently
     await page.getByTestId('guidance-sort-select').selectOption('title');
