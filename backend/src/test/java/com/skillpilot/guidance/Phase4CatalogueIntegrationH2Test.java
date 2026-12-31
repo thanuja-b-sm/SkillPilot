@@ -29,6 +29,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -78,6 +79,19 @@ class Phase4CatalogueIntegrationH2Test {
         jdbc.update("DELETE FROM users WHERE id LIKE 'p4ci-%'");
     }
 
+    private static final String TEST_BUNDLE_RESOURCE = "fixtures/phase4_expansion/ict_expansion_candidates_v1.json";
+
+    private byte[] loadTestBundleBytes() {
+        try (InputStream is = getClass().getClassLoader().getResourceAsStream(TEST_BUNDLE_RESOURCE)) {
+            if (is == null) {
+                throw new IllegalStateException("Missing test fixture resource: " + TEST_BUNDLE_RESOURCE);
+            }
+            return is.readAllBytes();
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to read test fixture resource: " + TEST_BUNDLE_RESOURCE, e);
+        }
+    }
+
     private SecurityUser persistedUser(String prefix, UserRole role) {
         String uid = prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
         return new SecurityUser(userRepo.saveAndFlush(User.builder()
@@ -95,7 +109,8 @@ class Phase4CatalogueIntegrationH2Test {
                 .andExpect(status().isNotFound());
 
         // 1. System-level dry-run preview performs zero writes
-        var dryRun = stagingService.dryRunDefaultBundle();
+        byte[] bundleBytes = loadTestBundleBytes();
+        var dryRun = stagingService.dryRunBundleBytes(bundleBytes);
         assertThat(dryRun.ingestionRunId()).isNull();
         assertThat(dryRun.totalInBundle()).isEqualTo(26);
         assertThat(dryRun.importedCount()).isEqualTo(26);
@@ -104,7 +119,7 @@ class Phase4CatalogueIntegrationH2Test {
                 .noneMatch(r -> "15-1211.00".equals(r.getSourceExternalId()));
 
         // 2. Execute system-level backend staging -> creates exactly 26 PENDING_REVIEW candidates
-        var staged = stagingService.stageDefaultBundle(admin.getUsername());
+        var staged = stagingService.stageBundleBytes(bundleBytes, admin.getUsername());
         assertThat(staged.totalInBundle()).isEqualTo(26);
         assertThat(staged.importedCount()).isEqualTo(26);
         assertThat(staged.skippedExistingCount()).isZero();
@@ -134,7 +149,7 @@ class Phase4CatalogueIntegrationH2Test {
         reviewService.reviewRecord(dba.getId(), rejectReq, admin.getUsername());
 
         // 2 & 3. Repeated import creates NO duplicates and preserves REJECTED decision
-        var replay = stagingService.stageDefaultBundle(admin.getUsername());
+        var replay = stagingService.stageBundleBytes(bundleBytes, admin.getUsername());
         assertThat(replay.importedCount()).isZero();
         assertThat(replay.skippedExistingCount()).isEqualTo(26);
         assertThat(stagedRepo.findById(dba.getId()).orElseThrow().getReviewStatus()).isEqualTo("REJECTED");
@@ -225,7 +240,8 @@ class Phase4CatalogueIntegrationH2Test {
         }
 
         // First PHASE4_BUNDLE 31.1 run stages all 26 candidates as PENDING_REVIEW with complete RIASEC
-        var first = stagingService.stageDefaultBundle(admin.getUsername());
+        byte[] bundleBytes = loadTestBundleBytes();
+        var first = stagingService.stageBundleBytes(bundleBytes, admin.getUsername());
         assertThat(first.totalInBundle()).isEqualTo(26);
         assertThat(first.importedCount()).isEqualTo(26);
         assertThat(first.skippedExistingCount()).isZero();
@@ -253,7 +269,7 @@ class Phase4CatalogueIntegrationH2Test {
         assertThat(diff.path("overlapNotice").path("priorSourceVersions").toString()).contains("31.0 (August 2026)");
 
         // Second PHASE4_BUNDLE 31.1 run creates zero duplicates
-        var second = stagingService.stageDefaultBundle(admin.getUsername());
+        var second = stagingService.stageBundleBytes(bundleBytes, admin.getUsername());
         assertThat(second.totalInBundle()).isEqualTo(26);
         assertThat(second.importedCount()).isZero();
         assertThat(second.skippedExistingCount()).isEqualTo(26);

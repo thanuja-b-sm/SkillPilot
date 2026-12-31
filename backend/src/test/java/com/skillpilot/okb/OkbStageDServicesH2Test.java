@@ -123,6 +123,15 @@ class OkbStageDServicesH2Test {
 
     @Test
     void legacyBackfillDryRunLiveAndIdempotencyPreserveAll40LegacyRows() {
+        // Ensure clean starting state for legacy-backfilled rows in shared H2 context
+        // (OkbStageGBackfillH2Test runs on the same H2 DB and may execute first on Linux/CI)
+        Integer existingLegacyCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM okb_occupation_mappings WHERE legacy_mapping_id IS NOT NULL", Integer.class);
+        if (existingLegacyCount != null && existingLegacyCount > 0) {
+            jdbcTemplate.update("DELETE FROM okb_curation_audit_events WHERE action_type = 'LEGACY_BACKFILL'");
+            jdbcTemplate.update("DELETE FROM okb_occupation_mappings WHERE legacy_mapping_id IS NOT NULL");
+        }
+
         long legacyCountBefore = legacyRepo.count();
         assertThat(legacyCountBefore).isEqualTo(40L);
 
