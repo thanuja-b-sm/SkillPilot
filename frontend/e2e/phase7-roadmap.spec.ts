@@ -5,7 +5,7 @@ const STUDENT_PASSWORD = process.env.E2E_STUDENT_PASSWORD || 'E2eStudent!2026';
 
 const API_BASE = process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8081';
 
-test.describe('Phase 7.5: Roadmap Engine v6.0, Resource Trust & Version History E2E', () => {
+test.describe('Phase 7.5: Roadmap Engine v7.0, Resource Trust & Version History E2E', () => {
   test('full student roadmap lifecycle on isolated skillpilot_e2e (V50)', async ({ page }) => {
     test.setTimeout(120_000);
     const consoleErrors: string[] = [];
@@ -76,7 +76,7 @@ test.describe('Phase 7.5: Roadmap Engine v6.0, Resource Trust & Version History 
       ]);
       expect(genResp.ok()).toBeTruthy();
       const generated = await genResp.json();
-      expect(generated.algorithmVersion).toBe('Adaptive Roadmap v6.0');
+      expect(generated.algorithmVersion).toBe('Adaptive Roadmap v7.0');
       expect(generated.sourceEvaluationId).toBeTruthy();
       expect(generated.sourceSnapshotSha256).toBeTruthy();
       expect(generated.capacityBufferRatio).toBe(0.85);
