@@ -39,6 +39,7 @@ class AiOrchestratorServiceTest {
     private FallbackExplanationService fallbackService;
     private AiOrchestratorService orchestrator;
     private ObjectMapper objectMapper;
+    private com.skillpilot.config.GeminiProperties geminiProperties;
 
     @BeforeEach
     void setUp() {
@@ -48,9 +49,9 @@ class AiOrchestratorServiceTest {
         responseValidator = new AiResponseValidator(objectMapper);
         fallbackService = new FallbackExplanationService();
 
-        com.skillpilot.config.GeminiProperties props = new com.skillpilot.config.GeminiProperties();
-        props.setCacheTtlMinutes(60);
-        cacheService = new AiCacheService(props);
+        geminiProperties = new com.skillpilot.config.GeminiProperties();
+        geminiProperties.setCacheTtlMinutes(60);
+        cacheService = new AiCacheService(geminiProperties);
 
         orchestrator = new AiOrchestratorService(
                 aiProvider,
@@ -61,11 +62,13 @@ class AiOrchestratorServiceTest {
                 fallbackService,
                 logRepository,
                 userRepository,
-                objectMapper
+                objectMapper,
+                geminiProperties
         );
 
         when(aiProvider.getModel()).thenReturn("gemini-3.8-flash");
         when(aiProvider.getProviderName()).thenReturn("gemini");
+        when(aiProvider.getProviderId()).thenReturn("GEMINI");
         when(aiProvider.isEnabled()).thenReturn(true);
     }
 
@@ -190,5 +193,50 @@ class AiOrchestratorServiceTest {
         assertThat(resp.getProviderStatus()).isEqualTo("FALLBACK");
         assertThat(resp.getTitle()).contains("Market Overview: Data Engineer");
         assertThat(resp.getSummary()).contains("BLS (2024)");
+    }
+
+    @Test
+    @DisplayName("Orchestrator attributes responses dynamically to non-Gemini provider ID")
+    void dynamicProviderAttribution() {
+        when(aiProvider.getProviderName()).thenReturn("openrouter");
+        when(aiProvider.getProviderId()).thenReturn("OPENROUTER");
+        when(aiProvider.getModel()).thenReturn("meta-llama/llama-3.1-8b-instruct:free");
+
+        CareerExplanationContext ctx = CareerExplanationContext.builder()
+                .careerId("backend-dev")
+                .careerTitle("Backend Developer")
+                .fitScore(80)
+                .fitLabel("HIGH")
+                .confidence("HIGH")
+                .dimensionScores(Map.of("interests", 80))
+                .strengths(List.of("Java"))
+                .limitingEvidence(List.of())
+                .build();
+        when(contextBuilder.buildCareerExplanationContext("user-or", "backend-dev")).thenReturn(ctx);
+        when(aiProvider.generate(any(AiPrompt.class))).thenReturn(AiProviderResponse.builder()
+                .success(true)
+                .provider("openrouter")
+                .model("meta-llama/llama-3.1-8b-instruct:free")
+                .rawText("{\"title\":\"Backend Fit\",\"summary\":\"Strong Java alignment.\"}")
+                .latencyMs(100)
+                .correlationId("corr-or")
+                .build());
+
+        AiStructuredResponse resp = orchestrator.explainCareer("user-or", "backend-dev");
+        assertThat(resp.getSource()).isEqualTo("OPENROUTER");
+        assertThat(resp.getProviderStatus()).isEqualTo("CONNECTED");
+    }
+
+    @Test
+    @DisplayName("Admin AI status uses dynamic config values, skips live health probe, and does not leak API key length")
+    void adminStatusNoKeyLengthLeak() {
+        geminiProperties.setApiKey("test-key-39-chars-placeholder-value-123");
+
+        var status = orchestrator.getAdminAiStatus();
+        verify(aiProvider, never()).checkHealth();
+        assertThat(status.isApiKeyPresent()).isTrue();
+        assertThat(status.getApiKeyStatus()).isEqualTo("CONFIGURED");
+        assertThat(status.getApiKeyStatus()).doesNotContain("39");
+        assertThat(status.getApiKeyLength()).isEqualTo(0);
     }
 }

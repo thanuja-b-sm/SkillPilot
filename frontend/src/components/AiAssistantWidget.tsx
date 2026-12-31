@@ -222,22 +222,18 @@ export const AiAssistantWidget: React.FC = () => {
                                 {turn.structured.title}
                               </span>
                               <div className="flex items-center gap-1.5">
-                                <span className={`text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded border ${
-                                  turn.structured.source === 'DETERMINISTIC_FALLBACK' || turn.structured.source === 'DETERMINISTIC_FALLBACK_RULE_ENGINE'
-                                    ? 'bg-amber-950/60 text-amber-300 border-amber-800/80'
-                                    : 'bg-emerald-950/60 text-emerald-300 border-emerald-800/80'
-                                }`}>
-                                  {turn.structured.source || 'GEMINI'}
-                                </span>
-                                {turn.structured.providerStatus && (
-                                  <span className={`text-[9px] font-mono px-1.5 py-0.2 rounded border ${
-                                    turn.structured.providerStatus === 'CONNECTED'
-                                      ? 'bg-emerald-950/40 text-emerald-300 border-emerald-800/60'
-                                      : 'bg-amber-950/40 text-amber-300 border-amber-800/60'
-                                  }`}>
-                                    {turn.structured.providerStatus}
-                                  </span>
-                                )}
+                                {(() => {
+                                  const isFb = turn.structured.source === 'DETERMINISTIC_FALLBACK' || turn.structured.source === 'DETERMINISTIC_FALLBACK_RULE_ENGINE';
+                                  return (
+                                    <span className={`text-[9px] font-mono font-semibold px-1.5 py-0.2 rounded border ${
+                                      isFb
+                                        ? 'bg-amber-950/60 text-amber-300 border-amber-800/80'
+                                        : 'bg-emerald-950/60 text-emerald-300 border-emerald-800/80'
+                                    }`}>
+                                      {isFb ? 'Rule-Based Summary' : 'SkillPilot AI'}
+                                    </span>
+                                  );
+                                })()}
                               </div>
                             </div>
 
@@ -281,14 +277,18 @@ export const AiAssistantWidget: React.FC = () => {
                               </div>
                             )}
 
-                            {/* Telemetry metadata */}
+                            {/* Telemetry metadata (neutral student-facing label; no provider/model branding) */}
                             <div className="flex items-center justify-between text-[9px] font-mono text-slate-500 pt-1">
                               <span>
-                                {turn.structured.source && `${turn.structured.source} • `}
-                                {turn.structured.model && `${turn.structured.model} • `}
                                 {turn.structured.latencyMs ? `${turn.structured.latencyMs}ms` : ''}
                               </span>
-                              <span>{turn.structured.cached ? 'cached' : (turn.structured.providerStatus || 'live')}</span>
+                              <span>
+                                {turn.structured.cached
+                                  ? 'cached'
+                                  : (turn.structured.source === 'DETERMINISTIC_FALLBACK' || turn.structured.source === 'DETERMINISTIC_FALLBACK_RULE_ENGINE'
+                                      ? 'fallback summary'
+                                      : 'AI explanation')}
+                              </span>
                             </div>
                           </div>
                         ) : (

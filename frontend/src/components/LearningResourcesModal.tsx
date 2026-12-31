@@ -504,7 +504,7 @@ export const LearningResourcesModal: React.FC<LearningResourcesModalProps> = ({
         error={aiError}
         onRetry={triggerResourceAiGuidance}
         contextTitle={`Curriculum Guidance: ${title}`}
-        contextSubtitle="Curriculum recommendations & study strategy contextualized by Gemini"
+        contextSubtitle="Curriculum recommendations & study strategy explained by SkillPilot AI"
       />
     </div>
   );

@@ -115,21 +115,26 @@ public class FallbackExplanationService {
     }
 
     public AiStructuredResponse getSkillGapStructuredFallback(SkillGapExplanationContext ctx) {
+        String currentLabel = ctx.getCurrentLevel() != null ? "Level " + ctx.getCurrentLevel() : "Unassessed";
+        String requiredLabel = ctx.getRequiredLevel() != null ? "Level " + ctx.getRequiredLevel() : "Unavailable";
+        String priorityLabel = ctx.getPriority() != null ? String.valueOf(ctx.getPriority()) : "Unspecified";
+        String statusLabel = ctx.getStatus() != null && !ctx.getStatus().isBlank() ? ctx.getStatus() : "UNASSESSED";
+
         return AiStructuredResponse.builder()
                 .title("Diagnostic Gap Summary: " + ctx.getSkillName())
-                .summary(String.format("Level %d required for %s vs current Level %d (Status: %s, Priority: %d).",
-                        ctx.getRequiredLevel(), ctx.getTargetCareerTitle(), ctx.getCurrentLevel(), ctx.getStatus(), ctx.getPriority()))
+                .summary(String.format("%s required for %s vs current %s (Status: %s, Priority: %s).",
+                        requiredLabel, ctx.getTargetCareerTitle(), currentLabel, statusLabel, priorityLabel))
                 .keyPoints(List.of(
                         "Essentiality: " + ctx.getEssentiality(),
-                        "Prerequisites: " + (ctx.getPrerequisites().isEmpty() ? "None specified" : String.join(", ", ctx.getPrerequisites())),
+                        "Prerequisites: " + (ctx.getPrerequisites() == null || ctx.getPrerequisites().isEmpty() ? "None specified" : String.join(", ", ctx.getPrerequisites())),
                         "Evidence Source: " + ctx.getEvidenceSource()
                 ))
                 .nextStep("Target this skill in your adaptive roadmap tasks to elevate proficiency.")
                 .limitations(List.of("Fallback deterministic diagnostic generated without generative LLM."))
                 .groundedFacts(List.of(
-                        "Required: Level " + ctx.getRequiredLevel(),
-                        "Current: Level " + ctx.getCurrentLevel(),
-                        "Status: " + ctx.getStatus()
+                        "Required: " + requiredLabel,
+                        "Current: " + currentLabel,
+                        "Status: " + statusLabel
                 ))
                 .source("DETERMINISTIC_FALLBACK")
                 .providerStatus("FALLBACK")

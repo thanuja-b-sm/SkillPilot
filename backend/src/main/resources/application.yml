@@ -46,6 +46,40 @@ spring:
           writetimeout: 10000
 
 skillpilot:
+  ai:
+    provider-order: ${AI_PROVIDER_ORDER:ollama,openrouter,gemini}
+    providers:
+      openrouter:
+        provider-id: openrouter
+        display-name: OpenRouter
+        base-url: ${OPENROUTER_BASE_URL:https://openrouter.ai/api/v1}
+        api-key: ${OPENROUTER_API_KEY:}
+        model: ${OPENROUTER_MODEL:google/gemma-4-26b-a4b-it:free}
+        enabled: ${OPENROUTER_ENABLED:false}
+        local: false
+        require-api-key: true
+        response-format-json: true
+        connect-timeout-ms: ${OPENROUTER_CONNECT_TIMEOUT_MS:5000}
+        timeout-ms: ${OPENROUTER_TIMEOUT_MS:30000}
+        temperature: ${OPENROUTER_TEMPERATURE:0.1}
+        max-output-tokens: ${OPENROUTER_MAX_OUTPUT_TOKENS:1500}
+        http-referer: ${OPENROUTER_HTTP_REFERER:}
+        x-title: ${OPENROUTER_X_TITLE:SkillPilot}
+      ollama:
+        provider-id: ollama
+        display-name: Ollama (Local)
+        base-url: ${OLLAMA_BASE_URL:http://localhost:11434/v1}
+        api-key: ${OLLAMA_API_KEY:}
+        model: ${OLLAMA_MODEL:qwen3:4b}
+        enabled: ${OLLAMA_ENABLED:true}
+        local: true
+        require-api-key: false
+        response-format-json: false
+        connect-timeout-ms: ${OLLAMA_CONNECT_TIMEOUT_MS:2000}
+        timeout-ms: ${OLLAMA_TIMEOUT_MS:120000}
+        temperature: ${OLLAMA_TEMPERATURE:0.1}
+        max-output-tokens: ${OLLAMA_MAX_OUTPUT_TOKENS:3072}
+        context-window-tokens: ${OLLAMA_CONTEXT_WINDOW_TOKENS:8192}
   jwt:
     secret: ${JWT_SECRET:SkillPilotDevelopmentSecretKeyForHMACSHA512MustBeAtLeast512BitsLongForSecurityStrength1234567890}
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}
@@ -63,7 +97,7 @@ gemini:
   api-key: ${GEMINI_API_KEY:}
   model: ${GEMINI_MODEL:gemini-3.8-flash}
   enabled: ${GEMINI_ENABLED:false}
-  timeout-ms: ${GEMINI_TIMEOUT_MS:15000}
+  timeout-ms: ${GEMINI_TIMEOUT_MS:30000}
   temperature: ${GEMINI_TEMPERATURE:0.1}
   max-output-tokens: ${GEMINI_MAX_OUTPUT_TOKENS:1500}
   cache-ttl-minutes: ${GEMINI_CACHE_TTL_MINUTES:60}

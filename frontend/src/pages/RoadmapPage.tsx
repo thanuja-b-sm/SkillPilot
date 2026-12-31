@@ -2099,7 +2099,7 @@ export const RoadmapPage: React.FC = () => {
         error={aiError}
         onRetry={triggerRoadmapAiExplanation}
         contextTitle={roadmap ? `Roadmap Focus: ${roadmap.careerTitle}` : 'Adaptive Roadmap Explanation'}
-        contextSubtitle="Topological milestone sequencing explained using Gemini intelligence"
+        contextSubtitle="Topological milestone sequencing explained by SkillPilot AI"
       />
     </div>
   );

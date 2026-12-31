@@ -219,8 +219,8 @@ public class AiContextBuilder {
 
         if (roadmap != null && roadmap.getPhases() != null) {
             String targetCareer = roadmap.getCareerTitle();
-            int readiness = roadmap.getOverallReadiness() != null ? roadmap.getOverallReadiness() : 0;
-            int capacity = roadmap.getWeeklyHours() != null ? roadmap.getWeeklyHours() : 8;
+            Integer readiness = roadmap.getOverallReadiness();
+            Integer capacity = roadmap.getWeeklyHours();
 
             for (RoadmapPhaseResponse phase : roadmap.getPhases()) {
                 if (phase.getMilestones() != null) {
@@ -239,6 +239,13 @@ public class AiContextBuilder {
                                             .availableCapacityHours(capacity)
                                             .baselineReadiness(readiness)
                                             .estimatedHours(task.getEstimatedHours() != null ? task.getEstimatedHours().intValue() : 5)
+                                            .startingLevel(roadmap.getStartingLevel())
+                                            .desiredLevel(roadmap.getDesiredLevel())
+                                            .feasibilityStatus(roadmap.getFeasibilityStatus())
+                                            .estimatedRequiredHours(roadmap.getEstimatedRequiredHours())
+                                            .preferenceSignals(roadmap.getPreferenceSignals() != null ? roadmap.getPreferenceSignals() : List.of())
+                                            .planningRationale(roadmap.getPlanningRationale())
+                                            .personalInstructions(roadmap.getPersonalInstructions())
                                             .build();
                                 }
                             }

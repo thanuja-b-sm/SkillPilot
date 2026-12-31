@@ -17,6 +17,12 @@ public class AiTelemetryStatusResponse {
     private final String provider;
     private final String configuredModel;
     private final boolean enabled;
+    private final boolean globalAiEnabled;
+    private final boolean fallbackActive;
+    private final String firstEligibleProvider;
+    private final String lastActualResponseSource;
+    private final String lastSuccessfulProvider;
+    private final String lastSuccessfulModel;
     private final boolean apiKeyPresent;
     private final int apiKeyLength;
     private final String apiKeyStatus; // e.g. "CONFIGURED" or masked, NEVER raw secret
@@ -34,4 +40,5 @@ public class AiTelemetryStatusResponse {
     private final LocalDateTime lastRequestTime;
     private final LocalDateTime lastProviderTest;
     private final String lastProviderError;
+    private final List<java.util.Map<String, Object>> providers;
 }

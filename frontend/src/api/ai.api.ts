@@ -29,6 +29,12 @@ export interface AiTelemetryStatusResponse {
   provider: string;
   configuredModel: string;
   enabled: boolean;
+  globalAiEnabled?: boolean;
+  fallbackActive?: boolean;
+  firstEligibleProvider?: string;
+  lastActualResponseSource?: string;
+  lastSuccessfulProvider?: string | null;
+  lastSuccessfulModel?: string | null;
   apiKeyPresent?: boolean;
   apiKeyLength?: number;
   apiKeyStatus: string;
@@ -46,6 +52,15 @@ export interface AiTelemetryStatusResponse {
   lastRequestTime?: string | null;
   lastProviderTest?: string | null;
   lastProviderError?: string | null;
+  providers?: Array<{
+    providerId: string;
+    displayName: string;
+    model: string;
+    enabled: boolean;
+    type: 'CLOUD' | 'LOCAL' | string;
+    apiKeyConfigured: boolean;
+    eligible: boolean;
+  }>;
 }
 
 export interface AiHealthReport {
@@ -69,6 +84,80 @@ export interface EnhanceSummaryRequest {
   keyStrengths: string[];
   keyGaps: string[];
   targetRoleGoal?: string;
+}
+
+export interface AdminAiProviderSummary {
+  providerId: string;
+  displayName: string;
+  type: 'CLOUD' | 'LOCAL' | string;
+  enabled: boolean;
+  model: string;
+  baseUrl?: string | null;
+  apiKeyConfigured: boolean;
+  requireApiKey: boolean;
+  eligible: boolean;
+  orderIndex: number;
+  configurationMode: 'RUNTIME_ONLY' | string;
+  keySource: 'ENVIRONMENT' | 'RUNTIME_ONLY' | 'NOT_REQUIRED' | 'NOT_CONFIGURED' | string;
+  connectTimeoutMs?: number | null;
+  timeoutMs?: number | null;
+  maxOutputTokens?: number | null;
+  contextWindowTokens?: number | null;
+  lastTestStatus?: string | null;
+  lastTestMessage?: string | null;
+  lastTestLatencyMs?: number | null;
+  lastTestAt?: string | null;
+}
+
+export interface AdminAiProvidersOverviewResponse {
+  globalAiEnabled: boolean;
+  globalStatus: 'READY' | 'NO_PROVIDER_AVAILABLE' | 'GLOBALLY_DISABLED' | string;
+  globalDisabledReason?: string | null;
+  idleShutdownEnabled?: boolean;
+  idleShutdownHours?: number;
+  idleShutdownMinutes?: number;
+  idleShutdownTimeoutMinutes?: number;
+  activeRequestCount?: number;
+  lastActivityAt?: string | null;
+  configurationMode: 'RUNTIME_ONLY' | string;
+  persistenceNotice: string;
+  providerOrder: string[];
+  firstEligibleProvider: string;
+  lastActualResponseSource: string;
+  lastSuccessfulProvider?: string | null;
+  lastSuccessfulModel?: string | null;
+  fallbackActive: boolean;
+  providers: AdminAiProviderSummary[];
+}
+
+export interface AdminAiProviderConfigRequest {
+  enabled?: boolean;
+  model?: string;
+  baseUrl?: string;
+  apiKey?: string;
+  clearApiKey?: boolean;
+  connectTimeoutMs?: number;
+  timeoutMs?: number;
+  maxOutputTokens?: number;
+  contextWindowTokens?: number;
+}
+
+export interface AdminAiProviderTestResult {
+  providerId: string;
+  status:
+    | 'CONNECTED'
+    | 'INVALID_CREDENTIALS'
+    | 'MODEL_UNAVAILABLE'
+    | 'RATE_LIMITED'
+    | 'TIMEOUT'
+    | 'PROVIDER_UNAVAILABLE'
+    | 'INVALID_CONFIGURATION'
+    | 'UNKNOWN_ERROR'
+    | string;
+  message: string;
+  model: string;
+  latencyMs: number;
+  testedAt?: string;
 }
 
 export const aiApi = {
@@ -112,6 +201,58 @@ export const aiApi = {
 
   updateModel: (model: string): Promise<{ model: string; message: string }> => {
     return apiClient.post<{ model: string; message: string }>('/api/admin/ai/model', { model });
+  },
+
+  // Phase 9.3: Multi-Provider Runtime Management Endpoints
+  getProviders: (): Promise<AdminAiProvidersOverviewResponse> => {
+    return apiClient.get<AdminAiProvidersOverviewResponse>('/api/admin/ai/providers');
+  },
+
+  configureProvider: (
+    providerId: string,
+    payload: AdminAiProviderConfigRequest
+  ): Promise<AdminAiProvidersOverviewResponse> => {
+    return apiClient.post<AdminAiProvidersOverviewResponse>(
+      `/api/admin/ai/providers/${encodeURIComponent(providerId)}/configure`,
+      payload
+    );
+  },
+
+  toggleProvider: (
+    providerId: string,
+    enabled: boolean
+  ): Promise<AdminAiProvidersOverviewResponse> => {
+    return apiClient.post<AdminAiProvidersOverviewResponse>(
+      `/api/admin/ai/providers/${encodeURIComponent(providerId)}/toggle`,
+      { enabled }
+    );
+  },
+
+  updateProviderOrder: (
+    providerOrder: string[]
+  ): Promise<AdminAiProvidersOverviewResponse> => {
+    return apiClient.post<AdminAiProvidersOverviewResponse>(
+      '/api/admin/ai/providers/order',
+      { providerOrder }
+    );
+  },
+
+  testProvider: (providerId: string): Promise<AdminAiProviderTestResult> => {
+    return apiClient.post<AdminAiProviderTestResult>(
+      `/api/admin/ai/providers/${encodeURIComponent(providerId)}/test`
+    );
+  },
+
+  updateIdleShutdown: (
+    enabled: boolean,
+    hours: number,
+    minutes: number
+  ): Promise<AdminAiProvidersOverviewResponse> => {
+    return apiClient.post<AdminAiProvidersOverviewResponse>('/api/admin/ai/idle-shutdown', {
+      enabled,
+      hours,
+      minutes
+    });
   },
 
   // Legacy Endpoints (Backward Compatibility)

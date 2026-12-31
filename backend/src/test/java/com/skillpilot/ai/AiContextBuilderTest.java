@@ -225,4 +225,38 @@ class AiContextBuilderTest {
         assertThat(ctx.getProminentSkillGaps().get(0)).contains("Unassessed");
         assertThat(ctx.getProminentSkillGaps().get(0)).doesNotContain("L0");
     }
+
+    @Test
+    @DisplayName("Roadmap explanation context forwards Phase 8 v7.0 personalization fields and UNASSESSED baseline")
+    void roadmapContextForwardsPhase8Fields() {
+        var task = RoadmapTaskResponse.builder()
+                .title("Build REST API").taskOrder(1).status("NOT_STARTED").estimatedHours(3.0).build();
+        var milestone = RoadmapMilestoneResponse.builder()
+                .title("Master REST APIs").tasks(List.of(task)).build();
+        var phase = RoadmapPhaseResponse.builder()
+                .milestones(List.of(milestone)).build();
+        var roadmap = CareerRoadmapResponse.builder()
+                .careerTitle("Backend Developer")
+                .weeklyHours(8)
+                .overallReadiness(50)
+                .startingLevel("UNASSESSED")
+                .desiredLevel("ADVANCED")
+                .feasibilityStatus("STRETCHED")
+                .estimatedRequiredHours(120.0)
+                .preferenceSignals(List.of("HANDS_ON_PROJECTS", "EMPHASIZE_TESTING"))
+                .planningRationale("Built using Adaptive Roadmap v7.0.")
+                .personalInstructions("Prefer hands-on projects.")
+                .phases(List.of(phase))
+                .build();
+        when(roadmapService.getRoadmapForUser("user-123")).thenReturn(roadmap);
+
+        var ctx = contextBuilder.buildRoadmapExplanationContext("user-123");
+        assertThat(ctx.getStartingLevel()).isEqualTo("UNASSESSED");
+        assertThat(ctx.getDesiredLevel()).isEqualTo("ADVANCED");
+        assertThat(ctx.getFeasibilityStatus()).isEqualTo("STRETCHED");
+        assertThat(ctx.getEstimatedRequiredHours()).isEqualTo(120.0);
+        assertThat(ctx.getPreferenceSignals()).containsExactly("HANDS_ON_PROJECTS", "EMPHASIZE_TESTING");
+        assertThat(ctx.getPlanningRationale()).isEqualTo("Built using Adaptive Roadmap v7.0.");
+        assertThat(ctx.getPersonalInstructions()).isEqualTo("Prefer hands-on projects.");
+    }
 }

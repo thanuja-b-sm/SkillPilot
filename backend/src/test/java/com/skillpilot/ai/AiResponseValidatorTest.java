@@ -35,7 +35,7 @@ class AiResponseValidatorTest {
                 "}\n" +
                 "```";
 
-        Optional<AiStructuredResponse> respOpt = validator.validateAndParse(raw, "gemini-3.8-flash", "career-explanation-v1", Set.of());
+        Optional<AiStructuredResponse> respOpt = validator.validateAndParse(raw, "gemini-3.8-flash", "career-explanation-v1", Set.of(), "GEMINI");
         assertThat(respOpt).isPresent();
 
         AiStructuredResponse resp = respOpt.get();
@@ -45,7 +45,11 @@ class AiResponseValidatorTest {
         assertThat(resp.getNextStep()).contains("Cloud Warehousing");
         assertThat(resp.getLimitations()).hasSize(1);
         assertThat(resp.getGroundedFacts()).hasSize(2);
-        assertThat(resp.getSource()).isEqualTo("gemini");
+        assertThat(resp.getSource()).isEqualTo("GEMINI");
+
+        Optional<AiStructuredResponse> otherProvider = validator.validateAndParse(raw, "llama-3.1", "career-explanation-v1", Set.of(), "OPENROUTER");
+        assertThat(otherProvider).isPresent();
+        assertThat(otherProvider.get().getSource()).isEqualTo("OPENROUTER");
     }
 
     @Test

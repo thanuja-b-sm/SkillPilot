@@ -39,6 +39,10 @@ public class AiResponseValidator {
     private final ObjectMapper objectMapper;
 
     public Optional<AiStructuredResponse> validateAndParse(String rawJson, String model, String promptVersion, Set<String> allowedUrls) {
+        return validateAndParse(rawJson, model, promptVersion, allowedUrls, null);
+    }
+
+    public Optional<AiStructuredResponse> validateAndParse(String rawJson, String model, String promptVersion, Set<String> allowedUrls, String providerId) {
         if (rawJson == null || rawJson.isBlank()) {
             return Optional.empty();
         }
@@ -87,6 +91,7 @@ public class AiResponseValidator {
             List<String> limitations = extractStringList(root, "limitations");
             List<String> groundedFacts = extractStringList(root, "groundedFacts");
 
+            String source = (providerId != null && !providerId.isBlank()) ? providerId.trim().toUpperCase(Locale.ROOT) : "AI_PROVIDER";
             AiStructuredResponse response = AiStructuredResponse.builder()
                     .title(title)
                     .summary(summary)
@@ -96,7 +101,7 @@ public class AiResponseValidator {
                     .groundedFacts(groundedFacts)
                     .promptVersion(promptVersion)
                     .model(model)
-                    .source("gemini")
+                    .source(source)
                     .build();
 
             return Optional.of(response);

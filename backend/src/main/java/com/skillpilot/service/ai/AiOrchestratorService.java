@@ -28,17 +28,94 @@ public class AiOrchestratorService {
     private final AIGenerationLogRepository logRepository;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
+    private final com.skillpilot.config.GeminiProperties geminiProperties;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AiProviderChain providerChain;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AiRuntimeConfigurationService runtimeConfigurationService;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.skillpilot.service.analytics.ProductAnalyticsService analyticsService;
+
+    private boolean isGlobalAiEnabled() {
+        return runtimeConfigurationService == null || runtimeConfigurationService.isGlobalAiEnabled();
+    }
+
+    private String activeProviderId() {
+        if (!isGlobalAiEnabled()) {
+            return "DETERMINISTIC_FALLBACK";
+        }
+        if (providerChain != null && !providerChain.getOrderedEligibleProviders().isEmpty()) {
+            return providerChain.getOrderedEligibleProviders().get(0).getProviderId();
+        }
+        if (providerChain != null) {
+            return "DETERMINISTIC_FALLBACK";
+        }
+        return aiProvider.getProviderId();
+    }
+
+    private AiStructuredResponse executeWithChain(
+            AiPrompt prompt,
+            String promptVersion,
+            Set<String> allowedUrls,
+            String userId,
+            String careerId,
+            String contextType) {
+        if (!isGlobalAiEnabled()) {
+            log.debug("Global AI master switch is OFF; skipping all LLM providers for {}", contextType);
+            return null;
+        }
+        List<AiProvider> candidates = (providerChain != null)
+                ? providerChain.getOrderedEligibleProviders()
+                : List.of(aiProvider);
+        if (candidates.isEmpty()) {
+            return null;
+        }
+
+        if (runtimeConfigurationService != null) {
+            runtimeConfigurationService.onRequestStart();
+        }
+        try {
+            for (AiProvider candidate : candidates) {
+                String candidateId = candidate.getProviderId();
+                AiProviderResponse pr = candidate.generate(prompt);
+                if (pr != null && pr.isSuccess()) {
+                    Optional<AiStructuredResponse> parsed = responseValidator.validateAndParse(
+                            pr.getRawText(), pr.getModel(), promptVersion, allowedUrls, candidateId);
+                    if (parsed.isPresent()) {
+                        AiStructuredResponse resp = parsed.get();
+                        resp.setCorrelationId(pr.getCorrelationId());
+                        resp.setLatencyMs(pr.getLatencyMs());
+                        resp.setSource(candidateId);
+                        resp.setProviderStatus("CONNECTED");
+                        resp.setModel(pr.getModel());
+                        saveLog(userId, careerId, prompt.getUserPrompt(), pr.getRawText(),
+                                "SUCCESS", candidateId, promptVersion, pr.getModel(),
+                                contextType, pr.getLatencyMs(), null, pr.getCorrelationId());
+                        return resp;
+                    }
+                    log.warn("Provider {} returned output rejected by validator for {}; trying next provider", candidateId, contextType);
+                } else {
+                    String reason = pr != null ? pr.getErrorMessage() : "null response";
+                    log.warn("Provider {} failed for {}: {}; trying next provider", candidateId, contextType, reason);
+                }
+            }
+            return null;
+        } finally {
+            if (runtimeConfigurationService != null) {
+                runtimeConfigurationService.onRequestEnd();
+            }
+        }
+    }
 
     // ==========================================
     // 1. CAREER MATCH EXPLANATION ("Explain this match")
     // ==========================================
     public AiStructuredResponse explainCareer(String userId, String careerId) {
+        String providerId = activeProviderId();
         CareerExplanationContext ctx = contextBuilder.buildCareerExplanationContext(userId, careerId);
         String contextJson = serializeContext(ctx);
         String cacheKey = cacheService.computeFingerprint(userId, contextJson, "CAREER_EXPLANATION",
-                PromptTemplateRegistry.VERSION_CAREER_EXPLANATION, aiProvider.getModel());
+                PromptTemplateRegistry.VERSION_CAREER_EXPLANATION, providerId, aiProvider.getModel());
 
         AiStructuredResponse cached = cacheService.get(cacheKey);
         if (cached != null) {
@@ -48,44 +125,24 @@ public class AiOrchestratorService {
         }
 
         AiPrompt prompt = promptRegistry.buildCareerExplanationPrompt(ctx);
-        AiProviderResponse providerResponse = aiProvider.generate(prompt);
-
-        if (providerResponse.isSuccess()) {
-            Optional<AiStructuredResponse> parsed = responseValidator.validateAndParse(
-                    providerResponse.getRawText(),
-                    providerResponse.getModel(),
-                    PromptTemplateRegistry.VERSION_CAREER_EXPLANATION,
-                    Set.of()
-            );
-
-            if (parsed.isPresent()) {
-                AiStructuredResponse resp = parsed.get();
-                resp.setCorrelationId(providerResponse.getCorrelationId());
-                resp.setLatencyMs(providerResponse.getLatencyMs());
-                resp.setSource("GEMINI");
-                resp.setProviderStatus("CONNECTED");
-                resp.setModel(providerResponse.getModel());
-                cacheService.put(cacheKey, resp);
-                saveLog(userId, ctx.getCareerId(), prompt.getUserPrompt(), providerResponse.getRawText(),
-                        "SUCCESS", "GEMINI", PromptTemplateRegistry.VERSION_CAREER_EXPLANATION,
-                        providerResponse.getModel(), "CAREER_EXPLANATION", providerResponse.getLatencyMs(),
-                        null, providerResponse.getCorrelationId());
-                return resp;
-            }
+        AiStructuredResponse chainResp = executeWithChain(
+                prompt, PromptTemplateRegistry.VERSION_CAREER_EXPLANATION,
+                Set.of(), userId, ctx.getCareerId(), "CAREER_EXPLANATION");
+        if (chainResp != null) {
+            cacheService.put(cacheKey, chainResp);
+            return chainResp;
         }
 
         // Controlled fallback
         AiStructuredResponse fallback = fallbackService.getCareerStructuredFallback(ctx);
-        fallback.setCorrelationId(providerResponse.getCorrelationId());
-        fallback.setLatencyMs(providerResponse.getLatencyMs());
         fallback.setSource("DETERMINISTIC_FALLBACK");
         fallback.setProviderStatus("FALLBACK");
-        fallback.setModel(aiProvider.getModel());
+        fallback.setModel(null);
         cacheService.put(cacheKey, fallback);
         saveLog(userId, ctx.getCareerId(), prompt.getUserPrompt(), "Fallback response generated",
                 "FALLBACK", "DETERMINISTIC_FALLBACK", PromptTemplateRegistry.VERSION_CAREER_EXPLANATION,
-                aiProvider.getModel(), "CAREER_EXPLANATION", providerResponse.getLatencyMs(),
-                providerResponse.getErrorMessage(), providerResponse.getCorrelationId());
+                "deterministic-rules-v1", "CAREER_EXPLANATION", 0L,
+                "All eligible AI providers failed or rejected", null);
         return fallback;
     }
 
@@ -93,10 +150,11 @@ public class AiOrchestratorService {
     // 2. SKILL GAP EXPLANATION ("Explain this gap")
     // ==========================================
     public AiStructuredResponse explainSkillGap(String userId, String careerId, String skillId) {
+        String providerId = activeProviderId();
         SkillGapExplanationContext ctx = contextBuilder.buildSkillGapExplanationContext(userId, careerId, skillId);
         String contextJson = serializeContext(ctx);
         String cacheKey = cacheService.computeFingerprint(userId, contextJson, "SKILL_GAP_EXPLANATION",
-                PromptTemplateRegistry.VERSION_SKILL_GAP_EXPLANATION, aiProvider.getModel());
+                PromptTemplateRegistry.VERSION_SKILL_GAP_EXPLANATION, providerId, aiProvider.getModel());
 
         AiStructuredResponse cached = cacheService.get(cacheKey);
         if (cached != null) {
@@ -106,43 +164,23 @@ public class AiOrchestratorService {
         }
 
         AiPrompt prompt = promptRegistry.buildSkillGapExplanationPrompt(ctx);
-        AiProviderResponse providerResponse = aiProvider.generate(prompt);
-
-        if (providerResponse.isSuccess()) {
-            Optional<AiStructuredResponse> parsed = responseValidator.validateAndParse(
-                    providerResponse.getRawText(),
-                    providerResponse.getModel(),
-                    PromptTemplateRegistry.VERSION_SKILL_GAP_EXPLANATION,
-                    Set.of()
-            );
-
-            if (parsed.isPresent()) {
-                AiStructuredResponse resp = parsed.get();
-                resp.setCorrelationId(providerResponse.getCorrelationId());
-                resp.setLatencyMs(providerResponse.getLatencyMs());
-                resp.setSource("GEMINI");
-                resp.setProviderStatus("CONNECTED");
-                resp.setModel(providerResponse.getModel());
-                cacheService.put(cacheKey, resp);
-                saveLog(userId, careerId, prompt.getUserPrompt(), providerResponse.getRawText(),
-                        "SUCCESS", "GEMINI", PromptTemplateRegistry.VERSION_SKILL_GAP_EXPLANATION,
-                        providerResponse.getModel(), "SKILL_GAP_EXPLANATION", providerResponse.getLatencyMs(),
-                        null, providerResponse.getCorrelationId());
-                return resp;
-            }
+        AiStructuredResponse chainResp = executeWithChain(
+                prompt, PromptTemplateRegistry.VERSION_SKILL_GAP_EXPLANATION,
+                Set.of(), userId, careerId, "SKILL_GAP_EXPLANATION");
+        if (chainResp != null) {
+            cacheService.put(cacheKey, chainResp);
+            return chainResp;
         }
 
         AiStructuredResponse fallback = fallbackService.getSkillGapStructuredFallback(ctx);
-        fallback.setCorrelationId(providerResponse.getCorrelationId());
-        fallback.setLatencyMs(providerResponse.getLatencyMs());
         fallback.setSource("DETERMINISTIC_FALLBACK");
         fallback.setProviderStatus("FALLBACK");
-        fallback.setModel(aiProvider.getModel());
+        fallback.setModel(null);
         cacheService.put(cacheKey, fallback);
         saveLog(userId, careerId, prompt.getUserPrompt(), "Fallback response generated",
                 "FALLBACK", "DETERMINISTIC_FALLBACK", PromptTemplateRegistry.VERSION_SKILL_GAP_EXPLANATION,
-                aiProvider.getModel(), "SKILL_GAP_EXPLANATION", providerResponse.getLatencyMs(),
-                providerResponse.getErrorMessage(), providerResponse.getCorrelationId());
+                "deterministic-rules-v1", "SKILL_GAP_EXPLANATION", 0L,
+                "All eligible AI providers failed or rejected", null);
         return fallback;
     }
 
@@ -150,10 +188,11 @@ public class AiOrchestratorService {
     // 3. ROADMAP EXPLANATION ("Why is this my current focus?")
     // ==========================================
     public AiStructuredResponse explainRoadmap(String userId) {
+        String providerId = activeProviderId();
         RoadmapExplanationContext ctx = contextBuilder.buildRoadmapExplanationContext(userId);
         String contextJson = serializeContext(ctx);
         String cacheKey = cacheService.computeFingerprint(userId, contextJson, "ROADMAP_EXPLANATION",
-                PromptTemplateRegistry.VERSION_ROADMAP_EXPLANATION, aiProvider.getModel());
+                PromptTemplateRegistry.VERSION_ROADMAP_EXPLANATION, providerId, aiProvider.getModel());
 
         AiStructuredResponse cached = cacheService.get(cacheKey);
         if (cached != null) {
@@ -163,43 +202,23 @@ public class AiOrchestratorService {
         }
 
         AiPrompt prompt = promptRegistry.buildRoadmapExplanationPrompt(ctx);
-        AiProviderResponse providerResponse = aiProvider.generate(prompt);
-
-        if (providerResponse.isSuccess()) {
-            Optional<AiStructuredResponse> parsed = responseValidator.validateAndParse(
-                    providerResponse.getRawText(),
-                    providerResponse.getModel(),
-                    PromptTemplateRegistry.VERSION_ROADMAP_EXPLANATION,
-                    Set.of()
-            );
-
-            if (parsed.isPresent()) {
-                AiStructuredResponse resp = parsed.get();
-                resp.setCorrelationId(providerResponse.getCorrelationId());
-                resp.setLatencyMs(providerResponse.getLatencyMs());
-                resp.setSource("GEMINI");
-                resp.setProviderStatus("CONNECTED");
-                resp.setModel(providerResponse.getModel());
-                cacheService.put(cacheKey, resp);
-                saveLog(userId, null, prompt.getUserPrompt(), providerResponse.getRawText(),
-                        "SUCCESS", "GEMINI", PromptTemplateRegistry.VERSION_ROADMAP_EXPLANATION,
-                        providerResponse.getModel(), "ROADMAP_EXPLANATION", providerResponse.getLatencyMs(),
-                        null, providerResponse.getCorrelationId());
-                return resp;
-            }
+        AiStructuredResponse chainResp = executeWithChain(
+                prompt, PromptTemplateRegistry.VERSION_ROADMAP_EXPLANATION,
+                Set.of(), userId, null, "ROADMAP_EXPLANATION");
+        if (chainResp != null) {
+            cacheService.put(cacheKey, chainResp);
+            return chainResp;
         }
 
         AiStructuredResponse fallback = fallbackService.getRoadmapStructuredFallback(ctx);
-        fallback.setCorrelationId(providerResponse.getCorrelationId());
-        fallback.setLatencyMs(providerResponse.getLatencyMs());
         fallback.setSource("DETERMINISTIC_FALLBACK");
         fallback.setProviderStatus("FALLBACK");
-        fallback.setModel(aiProvider.getModel());
+        fallback.setModel(null);
         cacheService.put(cacheKey, fallback);
         saveLog(userId, null, prompt.getUserPrompt(), "Fallback response generated",
                 "FALLBACK", "DETERMINISTIC_FALLBACK", PromptTemplateRegistry.VERSION_ROADMAP_EXPLANATION,
-                aiProvider.getModel(), "ROADMAP_EXPLANATION", providerResponse.getLatencyMs(),
-                providerResponse.getErrorMessage(), providerResponse.getCorrelationId());
+                "deterministic-rules-v1", "ROADMAP_EXPLANATION", 0L,
+                "All eligible AI providers failed or rejected", null);
         return fallback;
     }
 
@@ -207,10 +226,11 @@ public class AiOrchestratorService {
     // 4. MARKET EXPLANATION ("What does this market data mean?")
     // ==========================================
     public AiStructuredResponse explainMarket(String careerId, String geography) {
+        String providerId = activeProviderId();
         MarketExplanationContext ctx = contextBuilder.buildMarketExplanationContext(careerId, geography);
         String contextJson = serializeContext(ctx);
         String cacheKey = cacheService.computeFingerprint("global", contextJson, "MARKET_EXPLANATION",
-                PromptTemplateRegistry.VERSION_MARKET_EXPLANATION, aiProvider.getModel());
+                PromptTemplateRegistry.VERSION_MARKET_EXPLANATION, providerId, aiProvider.getModel());
 
         AiStructuredResponse cached = cacheService.get(cacheKey);
         if (cached != null) {
@@ -220,43 +240,23 @@ public class AiOrchestratorService {
         }
 
         AiPrompt prompt = promptRegistry.buildMarketExplanationPrompt(ctx);
-        AiProviderResponse providerResponse = aiProvider.generate(prompt);
-
-        if (providerResponse.isSuccess()) {
-            Optional<AiStructuredResponse> parsed = responseValidator.validateAndParse(
-                    providerResponse.getRawText(),
-                    providerResponse.getModel(),
-                    PromptTemplateRegistry.VERSION_MARKET_EXPLANATION,
-                    Set.of()
-            );
-
-            if (parsed.isPresent()) {
-                AiStructuredResponse resp = parsed.get();
-                resp.setCorrelationId(providerResponse.getCorrelationId());
-                resp.setLatencyMs(providerResponse.getLatencyMs());
-                resp.setSource("GEMINI");
-                resp.setProviderStatus("CONNECTED");
-                resp.setModel(providerResponse.getModel());
-                cacheService.put(cacheKey, resp);
-                saveLog(null, careerId, prompt.getUserPrompt(), providerResponse.getRawText(),
-                        "SUCCESS", "GEMINI", PromptTemplateRegistry.VERSION_MARKET_EXPLANATION,
-                        providerResponse.getModel(), "MARKET_EXPLANATION", providerResponse.getLatencyMs(),
-                        null, providerResponse.getCorrelationId());
-                return resp;
-            }
+        AiStructuredResponse chainResp = executeWithChain(
+                prompt, PromptTemplateRegistry.VERSION_MARKET_EXPLANATION,
+                Set.of(), null, careerId, "MARKET_EXPLANATION");
+        if (chainResp != null) {
+            cacheService.put(cacheKey, chainResp);
+            return chainResp;
         }
 
         AiStructuredResponse fallback = fallbackService.getMarketStructuredFallback(ctx);
-        fallback.setCorrelationId(providerResponse.getCorrelationId());
-        fallback.setLatencyMs(providerResponse.getLatencyMs());
         fallback.setSource("DETERMINISTIC_FALLBACK");
         fallback.setProviderStatus("FALLBACK");
-        fallback.setModel(aiProvider.getModel());
+        fallback.setModel(null);
         cacheService.put(cacheKey, fallback);
         saveLog(null, careerId, prompt.getUserPrompt(), "Fallback response generated",
                 "FALLBACK", "DETERMINISTIC_FALLBACK", PromptTemplateRegistry.VERSION_MARKET_EXPLANATION,
-                aiProvider.getModel(), "MARKET_EXPLANATION", providerResponse.getLatencyMs(),
-                providerResponse.getErrorMessage(), providerResponse.getCorrelationId());
+                "deterministic-rules-v1", "MARKET_EXPLANATION", 0L,
+                "All eligible AI providers failed or rejected", null);
         return fallback;
     }
 
@@ -264,10 +264,11 @@ public class AiOrchestratorService {
     // 5. RESOURCE GUIDANCE ("Which resource should I start with?")
     // ==========================================
     public AiStructuredResponse guideResources(String userId, String taskId, String skillId) {
+        String providerId = activeProviderId();
         ResourceGuidanceContext ctx = contextBuilder.buildResourceGuidanceContext(userId, taskId, skillId);
         String contextJson = serializeContext(ctx);
         String cacheKey = cacheService.computeFingerprint(userId, contextJson, "RESOURCE_GUIDANCE",
-                PromptTemplateRegistry.VERSION_RESOURCE_GUIDANCE, aiProvider.getModel());
+                PromptTemplateRegistry.VERSION_RESOURCE_GUIDANCE, providerId, aiProvider.getModel());
 
         AiStructuredResponse cached = cacheService.get(cacheKey);
         if (cached != null) {
@@ -284,43 +285,23 @@ public class AiOrchestratorService {
         }
 
         AiPrompt prompt = promptRegistry.buildResourceGuidancePrompt(ctx);
-        AiProviderResponse providerResponse = aiProvider.generate(prompt);
-
-        if (providerResponse.isSuccess()) {
-            Optional<AiStructuredResponse> parsed = responseValidator.validateAndParse(
-                    providerResponse.getRawText(),
-                    providerResponse.getModel(),
-                    PromptTemplateRegistry.VERSION_RESOURCE_GUIDANCE,
-                    allowedUrls
-            );
-
-            if (parsed.isPresent()) {
-                AiStructuredResponse resp = parsed.get();
-                resp.setCorrelationId(providerResponse.getCorrelationId());
-                resp.setLatencyMs(providerResponse.getLatencyMs());
-                resp.setSource("GEMINI");
-                resp.setProviderStatus("CONNECTED");
-                resp.setModel(providerResponse.getModel());
-                cacheService.put(cacheKey, resp);
-                saveLog(userId, null, prompt.getUserPrompt(), providerResponse.getRawText(),
-                        "SUCCESS", "GEMINI", PromptTemplateRegistry.VERSION_RESOURCE_GUIDANCE,
-                        providerResponse.getModel(), "RESOURCE_GUIDANCE", providerResponse.getLatencyMs(),
-                        null, providerResponse.getCorrelationId());
-                return resp;
-            }
+        AiStructuredResponse chainResp = executeWithChain(
+                prompt, PromptTemplateRegistry.VERSION_RESOURCE_GUIDANCE,
+                allowedUrls, userId, null, "RESOURCE_GUIDANCE");
+        if (chainResp != null) {
+            cacheService.put(cacheKey, chainResp);
+            return chainResp;
         }
 
         AiStructuredResponse fallback = fallbackService.getResourceStructuredFallback(ctx);
-        fallback.setCorrelationId(providerResponse.getCorrelationId());
-        fallback.setLatencyMs(providerResponse.getLatencyMs());
         fallback.setSource("DETERMINISTIC_FALLBACK");
         fallback.setProviderStatus("FALLBACK");
-        fallback.setModel(aiProvider.getModel());
+        fallback.setModel(null);
         cacheService.put(cacheKey, fallback);
         saveLog(userId, null, prompt.getUserPrompt(), "Fallback response generated",
                 "FALLBACK", "DETERMINISTIC_FALLBACK", PromptTemplateRegistry.VERSION_RESOURCE_GUIDANCE,
-                aiProvider.getModel(), "RESOURCE_GUIDANCE", providerResponse.getLatencyMs(),
-                providerResponse.getErrorMessage(), providerResponse.getCorrelationId());
+                "deterministic-rules-v1", "RESOURCE_GUIDANCE", 0L,
+                "All eligible AI providers failed or rejected", null);
         return fallback;
     }
 
@@ -328,43 +309,24 @@ public class AiOrchestratorService {
     // 6. GENERAL CAREER ASSISTANT ("Ask SkillPilot")
     // ==========================================
     public AiStructuredResponse askAssistant(String userId, String question, List<CareerAssistantContext.ChatMessage> history) {
+        String providerId = activeProviderId();
         CareerAssistantContext ctx = contextBuilder.buildCareerAssistantContext(userId, question, history);
         AiPrompt prompt = promptRegistry.buildCareerAssistantPrompt(ctx);
-        AiProviderResponse providerResponse = aiProvider.generate(prompt);
-
-        if (providerResponse.isSuccess()) {
-            Optional<AiStructuredResponse> parsed = responseValidator.validateAndParse(
-                    providerResponse.getRawText(),
-                    providerResponse.getModel(),
-                    PromptTemplateRegistry.VERSION_CAREER_ASSISTANT,
-                    Set.of()
-            );
-
-            if (parsed.isPresent()) {
-                AiStructuredResponse resp = parsed.get();
-                resp.setCorrelationId(providerResponse.getCorrelationId());
-                resp.setLatencyMs(providerResponse.getLatencyMs());
-                resp.setSource("GEMINI");
-                resp.setProviderStatus("CONNECTED");
-                resp.setModel(providerResponse.getModel());
-                saveLog(userId, null, prompt.getUserPrompt(), providerResponse.getRawText(),
-                        "SUCCESS", "GEMINI", PromptTemplateRegistry.VERSION_CAREER_ASSISTANT,
-                        providerResponse.getModel(), "CAREER_ASSISTANT", providerResponse.getLatencyMs(),
-                        null, providerResponse.getCorrelationId());
-                return resp;
-            }
+        AiStructuredResponse chainResp = executeWithChain(
+                prompt, PromptTemplateRegistry.VERSION_CAREER_ASSISTANT,
+                Set.of(), userId, null, "CAREER_ASSISTANT");
+        if (chainResp != null) {
+            return chainResp;
         }
 
         AiStructuredResponse fallback = fallbackService.getAssistantStructuredFallback(ctx);
-        fallback.setCorrelationId(providerResponse.getCorrelationId());
-        fallback.setLatencyMs(providerResponse.getLatencyMs());
         fallback.setSource("DETERMINISTIC_FALLBACK");
         fallback.setProviderStatus("FALLBACK");
-        fallback.setModel(aiProvider.getModel());
+        fallback.setModel(null);
         saveLog(userId, null, prompt.getUserPrompt(), "Fallback response generated",
                 "FALLBACK", "DETERMINISTIC_FALLBACK", PromptTemplateRegistry.VERSION_CAREER_ASSISTANT,
-                aiProvider.getModel(), "CAREER_ASSISTANT", providerResponse.getLatencyMs(),
-                providerResponse.getErrorMessage(), providerResponse.getCorrelationId());
+                "deterministic-rules-v1", "CAREER_ASSISTANT", 0L,
+                "All eligible AI providers failed or rejected", null);
         return fallback;
     }
 
@@ -372,59 +334,120 @@ public class AiOrchestratorService {
     // 7. ADMIN AI CONTROL & TELEMETRY
     // ==========================================
     public AiTelemetryStatusResponse getAdminAiStatus() {
-        AiHealthReport health = aiProvider.checkHealth();
+        boolean globalOn = isGlobalAiEnabled();
+        List<AiProvider> eligible = providerChain != null
+                ? providerChain.getOrderedEligibleProviders()
+                : (aiProvider.isEnabled() ? List.of(aiProvider) : List.of());
+        boolean fallbackActive = !globalOn || eligible.isEmpty();
+        String firstEligible = fallbackActive ? "DETERMINISTIC_FALLBACK" : eligible.get(0).getProviderId();
+
+        String statusStr = !globalOn
+                ? "GLOBALLY_DISABLED"
+                : (eligible.isEmpty() ? "NO_PROVIDER_AVAILABLE" : "READY");
+
         long totalRequests = logRepository.count();
         long successful = logRepository.countByStatus("SUCCESS");
         long fallbackCount = logRepository.countByStatus("FALLBACK");
         Double avgLatency = logRepository.findAverageLatencyMs();
 
-        LocalDateTime lastSuccess = logRepository.findFirstByStatusOrderByCreatedAtDesc("SUCCESS")
-                .map(AIGenerationLog::getCreatedAt).orElse(null);
+        Optional<AIGenerationLog> lastSuccessLog = logRepository.findFirstByStatusOrderByCreatedAtDesc("SUCCESS");
+        LocalDateTime lastSuccess = lastSuccessLog.map(AIGenerationLog::getCreatedAt).orElse(null);
+        String lastSuccessProvider = lastSuccessLog.map(AIGenerationLog::getSource).orElse(null);
+        String lastSuccessModel = lastSuccessLog.map(AIGenerationLog::getModel).orElse(null);
 
         Optional<AIGenerationLog> lastLog = logRepository.findFirstByOrderByCreatedAtDesc();
         LocalDateTime lastReq = lastLog.map(AIGenerationLog::getCreatedAt).orElse(null);
+        String lastActualSource = lastLog.map(AIGenerationLog::getSource).filter(s -> s != null && !s.isBlank()).orElse("NONE");
         String lastError = lastLog.map(AIGenerationLog::getErrorMessage).orElse(null);
 
+        boolean keyPresent = false;
+        if (!eligible.isEmpty()) {
+            AiProvider primary = eligible.get(0);
+            keyPresent = (primary instanceof OpenAiCompatibleAiProvider c && c.isKeyConfigured())
+                    || (primary instanceof GeminiAiProvider g && g.isKeyConfigured())
+                    || (geminiProperties != null && geminiProperties.getApiKey() != null && !geminiProperties.getApiKey().isBlank());
+        } else if (aiProvider instanceof GeminiAiProvider g) {
+            keyPresent = g.isKeyConfigured();
+        } else if (geminiProperties != null && geminiProperties.getApiKey() != null && !geminiProperties.getApiKey().isBlank()) {
+            keyPresent = true;
+        }
+
+        String displayProvider = fallbackActive ? "DETERMINISTIC_FALLBACK" : firstEligible;
+        String displayModel = !fallbackActive && !eligible.isEmpty() ? eligible.get(0).getModel() : "";
+        String currentSource = !globalOn
+                ? "DETERMINISTIC_FALLBACK"
+                : (!"NONE".equals(lastActualSource) ? lastActualSource : (fallbackActive ? "DETERMINISTIC_FALLBACK" : "NONE"));
+
         return AiTelemetryStatusResponse.builder()
-                .status(health.getStatus())
-                .connectionStatus(health.getConnectionStatus())
+                .status(statusStr)
+                .connectionStatus(lastSuccessProvider != null ? "VERIFIED_BY_REQUEST" : "NOT_YET_TESTED")
                 .fallbackStatus("AVAILABLE")
-                .currentResponseSource(health.getCurrentResponseSource())
-                .provider(aiProvider.getProviderName())
-                .configuredModel(aiProvider.getModel())
-                .enabled(aiProvider.isEnabled())
-                .apiKeyPresent(health.isApiKeyPresent())
-                .apiKeyLength(health.getApiKeyLength())
-                .apiKeyStatus(health.isApiKeyPresent() ? "CONFIGURED (" + health.getApiKeyLength() + " chars)" : "NOT_CONFIGURED")
-                .timeoutMs(15000)
-                .temperature(0.1)
-                .maxOutputTokens(1500)
-                .cacheTtlMinutes(60)
+                .currentResponseSource(currentSource)
+                .provider(displayProvider)
+                .configuredModel(displayModel)
+                .enabled(globalOn)
+                .globalAiEnabled(globalOn)
+                .fallbackActive(fallbackActive)
+                .firstEligibleProvider(firstEligible)
+                .lastActualResponseSource(lastActualSource)
+                .lastSuccessfulProvider(lastSuccessProvider)
+                .lastSuccessfulModel(lastSuccessModel)
+                .apiKeyPresent(keyPresent)
+                .apiKeyStatus(keyPresent ? "CONFIGURED" : "NOT_CONFIGURED")
+                .timeoutMs(geminiProperties != null ? geminiProperties.getTimeoutMs() : 15000)
+                .temperature(geminiProperties != null ? geminiProperties.getTemperature() : 0.1)
+                .maxOutputTokens(geminiProperties != null ? geminiProperties.getMaxOutputTokens() : 1500)
+                .cacheTtlMinutes(geminiProperties != null ? geminiProperties.getCacheTtlMinutes() : 60)
                 .supportedPromptVersions(promptRegistry.getSupportedVersions())
                 .totalRequests(totalRequests)
                 .successfulRequests(successful)
                 .failureRequests(fallbackCount)
                 .averageLatencyMs(avgLatency != null ? Math.round(avgLatency * 10.0) / 10.0 : 0.0)
                 .lastSuccessfulRequest(lastSuccess)
-                .lastErrorMessage(lastError != null ? lastError : health.getMessage())
-                .lastRequestTime(lastReq != null ? lastReq : LocalDateTime.now())
-                .lastProviderTest(health.getTimestamp())
-                .lastProviderError(health.getMessage())
+                .lastErrorMessage(lastError)
+                .lastRequestTime(lastReq)
+                .lastProviderTest(null)
+                .lastProviderError(lastError)
+                .providers(providerChain != null ? providerChain.getProviderStatusSummaries() : List.of())
                 .build();
     }
 
     public AiHealthReport testAdminAiConnection() {
+        if (!isGlobalAiEnabled()) {
+            return AiHealthReport.builder()
+                    .provider("GLOBAL")
+                    .model("")
+                    .status("GLOBALLY_DISABLED")
+                    .enabled(false)
+                    .connectionStatus("NOT CONNECTED")
+                    .fallbackStatus("AVAILABLE")
+                    .currentResponseSource("DETERMINISTIC_FALLBACK")
+                    .message("Global AI master switch is OFF. Enable AI before running provider connection tests.")
+                    .latencyMs(0)
+                    .timestamp(LocalDateTime.now())
+                    .build();
+        }
         return aiProvider.checkHealth();
     }
 
     public void setAiEnabled(boolean enabled) {
-        aiProvider.setEnabled(enabled);
-        log.info("Admin updated AI enabled status to: {}", enabled);
+        if (runtimeConfigurationService != null) {
+            runtimeConfigurationService.setGlobalAiEnabled(enabled);
+        } else {
+            aiProvider.setEnabled(enabled);
+        }
+        log.info("Admin updated GLOBAL AI master switch to: {}", enabled);
     }
 
     public void setAiModel(String model) {
-        aiProvider.setModel(model);
-        log.info("Admin updated AI configured model to: {}", model);
+        if (runtimeConfigurationService != null && providerChain != null && providerChain.getProvider("gemini") != null) {
+            com.skillpilot.dto.request.AdminAiProviderConfigRequest req = new com.skillpilot.dto.request.AdminAiProviderConfigRequest();
+            req.setModel(model);
+            runtimeConfigurationService.configureProvider("gemini", req);
+        } else {
+            aiProvider.setModel(model);
+        }
+        log.info("Admin updated Gemini configured model via registry to: {}", model);
     }
 
     private String serializeContext(Object context) {
