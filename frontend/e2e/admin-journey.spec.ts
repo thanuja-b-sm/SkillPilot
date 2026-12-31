@@ -20,8 +20,9 @@ test.describe('Admin 4-Group Redesign & Data E2E Journey (isolated e2e DB)', () 
 
     // Deep-link reload to Data Ingestion
     await page.getByTestId('admin-nav-ingestion').click();
-    await expect(page).toHaveURL(/workspace=ingestion/);
+    await expect(page).toHaveURL(/\/admin\/ingestion$/);
     await page.reload();
+    await expect(page).toHaveURL(/\/admin\/ingestion$/);
     await expect(page.getByText('Active External Data Providers')).toBeVisible();
     await expect(page.getByText('Retired Providers (Historical Provenance Only)')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Test Optional API/i })).toHaveCount(0);

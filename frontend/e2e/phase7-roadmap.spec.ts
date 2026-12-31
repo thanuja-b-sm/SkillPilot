@@ -3,6 +3,8 @@ import { test, expect } from '@playwright/test';
 const STUDENT_EMAIL = process.env.E2E_STUDENT_EMAIL || 'student.e2e@skillpilot.test';
 const STUDENT_PASSWORD = process.env.E2E_STUDENT_PASSWORD || 'E2eStudent!2026';
 
+const API_BASE = process.env.E2E_API_BASE_URL || 'http://127.0.0.1:8081';
+
 test.describe('Phase 7.5: Roadmap Engine v6.0, Resource Trust & Version History E2E', () => {
   test('full student roadmap lifecycle on isolated skillpilot_e2e (V50)', async ({ page }) => {
     test.setTimeout(120_000);
@@ -52,7 +54,7 @@ test.describe('Phase 7.5: Roadmap Engine v6.0, Resource Trust & Version History 
     }
 
     // 3. Open Learning Plan & verify config loads from backend
-    const gapBeforeResp = await page.request.get('http://127.0.0.1:8081/api/v2/guidance/target/gap', {
+    const gapBeforeResp = await page.request.get(`${API_BASE}/api/v2/guidance/target/gap`, {
       headers: { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem('skillpilot_token') || localStorage.getItem('token') || '')}` },
     });
     const gapBefore = gapBeforeResp.ok() ? await gapBeforeResp.json() : null;
@@ -114,7 +116,7 @@ test.describe('Phase 7.5: Roadmap Engine v6.0, Resource Trust & Version History 
 
     // 7. Verify Phase 4 readiness unchanged after roadmap inspection
     if (gapBefore && gapBefore.readinessScore !== undefined) {
-      const gapAfterResp = await page.request.get('http://127.0.0.1:8081/api/v2/guidance/target/gap', {
+      const gapAfterResp = await page.request.get(`${API_BASE}/api/v2/guidance/target/gap`, {
         headers: { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem('skillpilot_token') || localStorage.getItem('token') || '')}` },
       });
       if (gapAfterResp.ok()) {

@@ -97,7 +97,8 @@ test.describe('Phase 3: Progressive Assessment, Skill Evidence & Admin Verificat
     await studentPage.getByTestId('evidence-skill-select').selectOption({ label: 'Python' });
     await studentPage.getByTestId('evidence-title-input').fill(evidenceTitle);
     await studentPage.getByTestId('evidence-source-select').selectOption('PROJECT');
-    await studentPage.getByTestId('evidence-proficiency-select').selectOption(''); // Unassessed (NULL)
+    await studentPage.getByRole('button', { name: /Leave unrated/i }).click(); // Unassessed (NULL)
+    await expect(studentPage.getByTestId('selected-skill-level')).toHaveText('—');
     await studentPage.getByTestId('evidence-url-input').fill('https://github.com/example/p3-project');
 
     const [evCreateResp] = await Promise.all([
@@ -111,11 +112,11 @@ test.describe('Phase 3: Progressive Assessment, Skill Evidence & Admin Verificat
 
     const evCard = studentPage.getByTestId(`evidence-card-${createdEv.id}`);
     await expect(evCard).toBeVisible();
-    await expect(evCard).toContainText('Proficiency: Unassessed');
+    await expect(evCard).toContainText('Skill Level: Unassessed');
     await expect(evCard).toContainText('Source: Project');
-    await expect(evCard).toContainText('Status: Unverified');
+    await expect(evCard).toContainText('Evidence Status: Unverified');
 
-    // --- 5. Admin verifies evidence in /admin?workspace=evidence ---
+    // --- 5. Admin verifies evidence in /admin/evidence ---
     const adminCtx = await browser.newContext({
       viewport: { width: 1280, height: 800 },
       baseURL: process.env.E2E_BASE_URL || 'http://127.0.0.1:3000',
@@ -128,7 +129,7 @@ test.describe('Phase 3: Progressive Assessment, Skill Evidence & Admin Verificat
     await adminPage.getByRole('main').getByRole('button', { name: /sign in|log in/i }).click();
     await adminPage.waitForURL(url => !url.pathname.includes('/login'), { timeout: 15_000 });
 
-    await adminPage.goto('/admin?workspace=evidence');
+    await adminPage.goto('/admin/evidence');
     await expect(adminPage.getByTestId('admin-evidence-workspace')).toBeVisible();
     await expect(adminPage.getByTestId('admin-evidence-workspace')).toContainText('sp-discovery-v1');
 
@@ -148,7 +149,7 @@ test.describe('Phase 3: Progressive Assessment, Skill Evidence & Admin Verificat
 
     // Student reloads evidence page and sees VERIFIED badge
     await studentPage.reload();
-    await expect(studentPage.getByTestId(`evidence-card-${createdEv.id}`)).toContainText('Status: Verified');
+    await expect(studentPage.getByTestId(`evidence-card-${createdEv.id}`)).toContainText('Evidence Status: Verified');
 
     await adminCtx.close();
     await studentCtx.close();
