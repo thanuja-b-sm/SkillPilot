@@ -1,5 +1,11 @@
 import { apiClient } from '../../api/client';
-import type { GuidanceConfigDto, GuidanceEvaluationDto, GuidanceSortBy } from './types';
+import type {
+  GuidanceConfigDto,
+  GuidanceEvaluationDto,
+  GuidanceRuntimeSummaryDto,
+  GuidanceSortBy,
+  PublishGuidanceConfigRequest,
+} from './types';
 
 export const guidanceV2Api = {
   evaluate: (sortBy: GuidanceSortBy = 'suitability'): Promise<GuidanceEvaluationDto[]> =>
@@ -19,6 +25,12 @@ export const guidanceV2Api = {
 };
 
 export const adminGuidanceApi = {
+  getSummary: (): Promise<GuidanceRuntimeSummaryDto> =>
+    apiClient.get('/api/admin/guidance/summary'),
+
   listConfigs: (): Promise<GuidanceConfigDto[]> =>
     apiClient.get('/api/admin/guidance/configs'),
+
+  publishConfig: (payload: PublishGuidanceConfigRequest): Promise<GuidanceConfigDto> =>
+    apiClient.post('/api/admin/guidance/configs', payload),
 };

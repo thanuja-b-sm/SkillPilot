@@ -1,6 +1,8 @@
 import { apiClient } from '../../api/client';
 import type {
+  AdminAssessmentOverviewDto,
   AdminEvidenceDto,
+  AdminVersionDetailDto,
   AdminVersionSummaryDto,
   AssessmentLevel,
   CompleteSessionResponseDto,
@@ -90,8 +92,14 @@ export const evidenceV2Api = {
 };
 
 export const adminPhase3Api = {
+  getAssessmentOverview: (): Promise<AdminAssessmentOverviewDto> =>
+    apiClient.get('/api/admin/assessment/overview'),
+
   listVersions: (): Promise<AdminVersionSummaryDto[]> =>
     apiClient.get('/api/admin/assessment/versions'),
+
+  getVersionDetails: (versionId: string): Promise<AdminVersionDetailDto> =>
+    apiClient.get(`/api/admin/assessment/versions/${encodeURIComponent(versionId)}/details`),
 
   listEvidence: (params?: {
     skillId?: string;

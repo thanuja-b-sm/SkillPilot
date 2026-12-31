@@ -1200,23 +1200,34 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
       {activeTab === 'mappings' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-900 border border-slate-800 rounded-xl p-4 text-xs">
-            <div className="space-y-1">
-              <div className="font-bold text-indigo-300">External Occupation Mapping</div>
-              <p className="text-slate-400">
-                Connects a canonical SkillPilot career to an external occupation identifier (O*NET SOC or BLS SOC).
+            <div className="space-y-2">
+              <div className="font-bold text-indigo-300">External Occupation Mapping (Crosswalk)</div>
+              <p className="text-slate-400 leading-relaxed">
+                Links a canonical SkillPilot career to an external occupation identifier (O*NET SOC or BLS SOC). Used by <span className="font-mono text-slate-300">CareerIngestionPipelineService</span> during imports and market observation lookups — it does <strong>not</strong> directly change student suitability or readiness scores.
               </p>
+              <div className="p-2 rounded-lg bg-slate-950 border border-slate-800 font-mono text-[10px] text-indigo-200">
+                External data -&gt; Occupation ID -&gt; Mapping lookup -&gt; Canonical SkillPilot career -&gt; Staged ingestion
+              </div>
               <p className="text-[11px] font-mono text-slate-300">
-                Example: Backend Developer → ONET 15-1252.00
+                Example: Backend Developer &rarr; ONET 15-1252.00
               </p>
             </div>
-            <div className="space-y-1">
-              <div className="font-bold text-emerald-300">Career Title Alias</div>
-              <p className="text-slate-400">
-                Connects an alternative job title or phrase to an existing canonical career for title normalization and duplicate detection.
+            <div className="space-y-2">
+              <div className="font-bold text-emerald-300">Career Title Alias (Normalization)</div>
+              <p className="text-slate-400 leading-relaxed">
+                Links an alternative job title to an existing canonical career (case-insensitive, trimmed). Checked as a fallback when an external source lacks an ID match during staging and duplicate detection.
               </p>
+              <div className="p-2 rounded-lg bg-slate-950 border border-slate-800 font-mono text-[10px] text-emerald-200">
+                Alternative job title -&gt; Alias lookup -&gt; Canonical SkillPilot career
+              </div>
               <p className="text-[11px] font-mono text-slate-300">
-                Example: Server-Side Developer → Backend Developer
+                Example: Server-Side Developer &rarr; Backend Developer
               </p>
+            </div>
+            <div className="md:col-span-2 pt-2 border-t border-slate-800 text-[11px] text-slate-400 flex flex-wrap gap-x-6 gap-y-1">
+              <span><strong className="text-slate-300">When changes take effect:</strong> Immediately for the next ingestion run / market lookup (no restart needed). Already-staged records are not retroactively rewritten.</span>
+              <span><strong className="text-slate-300">Unmapped occupations:</strong> Staged as <span className="font-mono text-amber-300">NEW_CAREER</span> candidates awaiting admin review.</span>
+              <span><strong className="text-slate-300">Duplicate mappings:</strong> Upserted on <span className="font-mono text-slate-300">(careerId, source, externalId)</span>.</span>
             </div>
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

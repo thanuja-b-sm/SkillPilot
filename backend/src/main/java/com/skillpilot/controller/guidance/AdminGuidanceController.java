@@ -1,5 +1,6 @@
 package com.skillpilot.controller.guidance;
 
+import com.skillpilot.config.RoadmapProperties;
 import com.skillpilot.dto.guidance.Phase4Dtos.*;
 import com.skillpilot.security.SecurityUser;
 import com.skillpilot.service.guidance.Phase4GuidanceEvaluationService;
@@ -21,6 +22,13 @@ import java.util.List;
 public class AdminGuidanceController {
 
     private final Phase4GuidanceEvaluationService evaluationService;
+    private final RoadmapProperties roadmapProperties;
+
+    @GetMapping("/summary")
+    @Transactional(readOnly = true)
+    public ResponseEntity<GuidanceRuntimeSummaryDto> getRuntimeSummary() {
+        return ResponseEntity.ok(evaluationService.getRuntimeSummary(roadmapProperties));
+    }
 
     @GetMapping("/configs")
     @Transactional(readOnly = true)

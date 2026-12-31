@@ -432,6 +432,39 @@ public class Phase4GuidanceEvaluationService {
         return configRepo.findAllByOrderByCreatedAtDesc();
     }
 
+    @Transactional(readOnly = true)
+    public com.skillpilot.dto.guidance.Phase4Dtos.GuidanceRuntimeSummaryDto getRuntimeSummary(
+            com.skillpilot.config.RoadmapProperties roadmapProperties) {
+        Phase4ScoringConfiguration active = configRepo.findFirstByIsActiveTrue().orElse(null);
+        long activeCareers = careerRepo.countByIsActiveTrue();
+        long approvedRiasec = careerRepo.findByIsActiveTrue().stream()
+                .filter(c -> careerRiasecRepo
+                        .findByCareerIdAndIsCurrentTrueAndReviewStatus(c.getId(), OkbEnums.ReviewStatus.APPROVED)
+                        .isPresent())
+                .count();
+        List<CareerWorkValueProfile> allWorkValues = workValueRepo.findAll();
+        long approvedWorkValueRows = allWorkValues.stream()
+                .filter(w -> w.getReviewStatus() == GuidanceEnums.WorkValueReviewStatus.APPROVED)
+                .count();
+        BigDecimal bufferRatio = roadmapProperties != null && roadmapProperties.getCapacityBufferRatio() != null
+                ? roadmapProperties.getCapacityBufferRatio()
+                : com.skillpilot.config.RoadmapProperties.DEFAULT_CAPACITY_BUFFER_RATIO;
+
+        return new com.skillpilot.dto.guidance.Phase4Dtos.GuidanceRuntimeSummaryDto(
+                active != null ? active.getConfigVersion() : null,
+                active != null ? active.getSuitabilityVersion() : CareerSuitabilityEngine.METHOD_VERSION,
+                active != null ? active.getReadinessVersion() : CareerReadinessEngine.METHOD_VERSION,
+                active != null ? active.getAcademicAliasVersion() : AcademicAliasDictionary.VERSION,
+                activeCareers,
+                approvedRiasec,
+                approvedWorkValueRows,
+                allWorkValues.size(),
+                bufferRatio,
+                com.skillpilot.config.RoadmapProperties.MIN_CAPACITY_BUFFER_RATIO,
+                com.skillpilot.config.RoadmapProperties.MAX_CAPACITY_BUFFER_RATIO
+        );
+    }
+
     @Transactional
     public Phase4ScoringConfiguration publishNewConfig(
             String configVersion,
@@ -444,12 +477,26 @@ public class Phase4GuidanceEvaluationService {
             String rationale,
             String adminActorId
     ) {
+        if (configVersion == null || configVersion.isBlank()) {
+            throw new IllegalArgumentException("configVersion is required.");
+        }
+        if (rationale == null || rationale.isBlank()) {
+            throw new IllegalArgumentException("rationale is required.");
+        }
+        validateRange("riasecWeight", riasecWeight, BigDecimal.ZERO, BigDecimal.ONE);
+        validateRange("workValuesWeight", workValuesWeight, BigDecimal.ZERO, BigDecimal.ONE);
+        validateRange("academicWeight", academicWeight, BigDecimal.ZERO, BigDecimal.ONE);
+        validateRange("riasecWeightFloor", riasecWeightFloor, BigDecimal.ZERO, new BigDecimal("100.00"));
+        validateRange("elevationWarningSpreadThreshold", elevationWarningSpreadThreshold, BigDecimal.ZERO, new BigDecimal("100.00"));
+        validateRange("essentialSkillMultiplier", essentialSkillMultiplier, new BigDecimal("1.00"), new BigDecimal("5.00"));
+
         BigDecimal sum = riasecWeight.add(workValuesWeight).add(academicWeight);
-        if (sum.compareTo(new BigDecimal("1.000")) != 0 && sum.doubleValue() < 0.999 || sum.doubleValue() > 1.001) {
+        if (sum.subtract(new BigDecimal("1.000")).abs().compareTo(new BigDecimal("0.0001")) > 0) {
             throw new IllegalArgumentException("Suitability weights must sum strictly to 1.000 (got " + sum + ")");
         }
-        if (configRepo.findByConfigVersion(configVersion).isPresent()) {
-            throw new IllegalStateException("Configuration version already exists: " + configVersion);
+        String normalizedVersion = configVersion.trim();
+        if (configRepo.findByConfigVersion(normalizedVersion).isPresent()) {
+            throw new IllegalStateException("Configuration version already exists: " + normalizedVersion);
         }
 
         configRepo.findFirstByIsActiveTrue().ifPresent(prev -> {
@@ -460,7 +507,7 @@ public class Phase4GuidanceEvaluationService {
 
         return configRepo.saveAndFlush(Phase4ScoringConfiguration.builder()
                 .id("p4cfg-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16))
-                .configVersion(configVersion.trim())
+                .configVersion(normalizedVersion)
                 .suitabilityVersion(CareerSuitabilityEngine.METHOD_VERSION)
                 .readinessVersion(CareerReadinessEngine.METHOD_VERSION)
                 .academicAliasVersion(AcademicAliasDictionary.VERSION)
@@ -474,8 +521,17 @@ public class Phase4GuidanceEvaluationService {
                 .isActive(true)
                 .publishedBy(adminActorId)
                 .publishedAt(LocalDateTime.now())
-                .rationale(rationale)
+                .rationale(rationale.trim())
                 .build());
+    }
+
+    private static void validateRange(String name, BigDecimal value, BigDecimal min, BigDecimal max) {
+        if (value == null) {
+            throw new IllegalArgumentException(name + " is required.");
+        }
+        if (value.compareTo(min) < 0 || value.compareTo(max) > 0) {
+            throw new IllegalArgumentException(name + " must be between " + min + " and " + max + " (got " + value + ").");
+        }
     }
 
     @Transactional

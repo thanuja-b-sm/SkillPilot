@@ -1,72 +1,32 @@
 package com.skillpilot.service;
 
-import com.skillpilot.dto.request.SystemConfigUpdateRequest;
-import com.skillpilot.dto.response.SystemConfigResponse;
 import com.skillpilot.dto.response.SystemHealthResponse;
 import com.skillpilot.entity.Career;
 import com.skillpilot.entity.Skill;
 import com.skillpilot.entity.Question;
-import com.skillpilot.entity.SystemConfig;
+import com.skillpilot.entity.guidance.Phase4ScoringConfiguration;
 import com.skillpilot.repository.*;
-import com.skillpilot.exception.BadRequestException;
+import com.skillpilot.repository.guidance.Phase4ScoringConfigurationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class SystemConfigService {
 
-    private final SystemConfigRepository systemConfigRepository;
     private final CareerRepository careerRepository;
     private final SkillRepository skillRepository;
     private final QuestionRepository questionRepository;
     private final UserRepository userRepository;
     private final RoadmapRepository roadmapRepository;
     private final AIGenerationLogRepository aiGenerationLogRepository;
-
-    @Transactional
-    public SystemConfigResponse getCurrentConfig() {
-        SystemConfig config = getOrCreateActiveConfig();
-        return toResponse(config);
-    }
-
-    @Transactional
-    public SystemConfigResponse updateConfig(SystemConfigUpdateRequest req) {
-        SystemConfig config = getOrCreateActiveConfig();
-
-        if (req.getTechnicalWeight() != null) {
-            config.setTechnicalWeight(req.getTechnicalWeight());
-        }
-        if (req.getQuestionnaireWeight() != null) {
-            config.setQuestionnaireWeight(req.getQuestionnaireWeight());
-        }
-        if (req.getEssentialSkillPenalty() != null) {
-            config.setEssentialSkillPenalty(req.getEssentialSkillPenalty());
-        }
-        if (req.getMinimumMatchThreshold() != null) {
-            config.setMinimumMatchThreshold(req.getMinimumMatchThreshold());
-        }
-
-        if (config.getTechnicalWeight() == null || config.getQuestionnaireWeight() == null) {
-            throw new BadRequestException("Both career scoring weights must be configured.");
-        }
-        BigDecimal weightSum = config.getTechnicalWeight().add(config.getQuestionnaireWeight());
-        BigDecimal one = BigDecimal.ONE;
-        if (weightSum.subtract(one).abs().compareTo(new BigDecimal("0.001")) > 0) {
-            throw new BadRequestException("Technical and questionnaire weights must add up to 100%.");
-        }
-
-        SystemConfig saved = systemConfigRepository.save(config);
-        return toResponse(saved);
-    }
+    private final Phase4ScoringConfigurationRepository phase4ScoringConfigRepository;
 
     private final CareerSkillRequirementRepository careerSkillRequirementRepository;
     private final QuestionSkillMappingRepository questionSkillMappingRepository;
@@ -145,30 +105,16 @@ public class SystemConfigService {
         stats.put("totalUsers", userRepository.count());
         stats.put("totalRoadmaps", roadmapRepository.count());
         stats.put("totalAiLogs", aiGenerationLogRepository.count());
-        stats.put("scoringVersion", "Deterministic Algorithm v5.0");
-        stats.put("algorithmVersion", "Deterministic Algorithm v5.0");
-        stats.put("matchingConfigVersion", "config-v5.0");
+        Phase4ScoringConfiguration activePhase4 = phase4ScoringConfigRepository.findFirstByIsActiveTrue().orElse(null);
+        String activeMethod = activePhase4 != null
+                ? activePhase4.getSuitabilityVersion() + " / " + activePhase4.getReadinessVersion()
+                : "Unavailable";
+        String activeCfg = activePhase4 != null
+                ? activePhase4.getConfigVersion()
+                : "Unavailable";
+        stats.put("scoringVersion", activeMethod);
+        stats.put("algorithmVersion", activeMethod);
+        stats.put("matchingConfigVersion", activeCfg);
         return stats;
-    }
-
-    private SystemConfig getOrCreateActiveConfig() {
-        return systemConfigRepository.findFirstByIsActiveTrueOrderByCreatedAtDesc()
-                .orElseGet(() -> systemConfigRepository.save(SystemConfig.builder()
-                        .id(UUID.randomUUID().toString())
-                        .technicalWeight(new BigDecimal("0.650"))
-                        .questionnaireWeight(new BigDecimal("0.350"))
-                        .essentialSkillPenalty(new BigDecimal("0.150"))
-                        .minimumMatchThreshold(55)
-                        .isActive(true)
-                        .build()));
-    }
-
-    private SystemConfigResponse toResponse(SystemConfig config) {
-        return SystemConfigResponse.builder()
-                .technicalWeight(config.getTechnicalWeight())
-                .questionnaireWeight(config.getQuestionnaireWeight())
-                .essentialSkillPenalty(config.getEssentialSkillPenalty())
-                .minimumMatchThreshold(config.getMinimumMatchThreshold())
-                .build();
     }
 }

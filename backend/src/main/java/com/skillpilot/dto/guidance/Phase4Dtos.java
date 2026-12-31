@@ -162,6 +162,20 @@ public final class Phase4Dtos {
             @Size(max = 500) String sourceNote
     ) {}
 
+    public record GuidanceRuntimeSummaryDto(
+            String activeConfigVersion,
+            String suitabilityVersion,
+            String readinessVersion,
+            String academicAliasVersion,
+            long activeCareerCount,
+            long approvedRiasecCareerCount,
+            long approvedWorkValueRowCount,
+            long totalWorkValueRowCount,
+            BigDecimal roadmapCapacityBufferRatio,
+            BigDecimal roadmapMinCapacityBufferRatio,
+            BigDecimal roadmapMaxCapacityBufferRatio
+    ) {}
+
     public record WorkValueProfileDto(
             String id,
             String careerId,

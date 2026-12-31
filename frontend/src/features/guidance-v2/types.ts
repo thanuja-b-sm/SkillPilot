@@ -192,3 +192,28 @@ export interface GuidanceConfigDto {
   publishedAt: string | null;
   rationale: string | null;
 }
+
+export interface PublishGuidanceConfigRequest {
+  configVersion: string;
+  riasecWeight: number;
+  workValuesWeight: number;
+  academicWeight: number;
+  riasecWeightFloor: number;
+  elevationWarningSpreadThreshold: number;
+  essentialSkillMultiplier: number;
+  rationale: string;
+}
+
+export interface GuidanceRuntimeSummaryDto {
+  activeConfigVersion: string | null;
+  suitabilityVersion: string;
+  readinessVersion: string;
+  academicAliasVersion: string;
+  activeCareerCount: number;
+  approvedRiasecCareerCount: number;
+  approvedWorkValueRowCount: number;
+  totalWorkValueRowCount: number;
+  roadmapCapacityBufferRatio: number;
+  roadmapMinCapacityBufferRatio: number;
+  roadmapMaxCapacityBufferRatio: number;
+}

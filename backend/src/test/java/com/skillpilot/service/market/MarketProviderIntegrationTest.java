@@ -8,7 +8,6 @@ import com.skillpilot.entity.*;
 import com.skillpilot.exception.BadRequestException;
 import com.skillpilot.repository.*;
 import com.skillpilot.service.AdminAuditService;
-import com.skillpilot.service.matching.CareerMatchingEngineV5;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -265,11 +264,6 @@ class MarketProviderIntegrationTest {
         assertThat(lk.getCurrency()).isEqualTo("LKR");
         assertThat(lk.getCurrentJobPostings()).isNull();
         assertThat(lk.getPrimarySource()).contains("Department of Census and Statistics");
-
-        // Career Matching Engine v5 remains independent of market services
-        assertThat(CareerMatchingEngineV5.class.getDeclaredFields()).noneMatch(
-                f -> f.getType().getSimpleName().contains("Market")
-        );
     }
 
     @Test

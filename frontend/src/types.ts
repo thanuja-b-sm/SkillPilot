@@ -480,13 +480,6 @@ export interface CareerRoadmap {
   aiExplanation?: string;
 }
 
-export interface SystemConfig {
-  technicalWeight: number;
-  questionnaireWeight: number;
-  essentialSkillPenalty: number;
-  minimumMatchThreshold: number;
-}
-
 export interface SystemHealthResponse {
   status: 'HEALTHY' | 'WARNING' | 'ERROR';
   healthScore: number;

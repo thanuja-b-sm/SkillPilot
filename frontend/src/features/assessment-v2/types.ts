@@ -209,3 +209,55 @@ export interface AdminVersionSummaryDto {
   itemCount: number;
   publishedAt: string | null;
 }
+
+export interface AdminAssessmentOverviewDto {
+  publishedVersionId: string | null;
+  publishedVersionCode: string | null;
+  publishedVersionTitle: string | null;
+  versionCount: number;
+  activeItemCount: number;
+  level1ItemCount: number;
+  level2ItemCount: number;
+  riasecItemCount: number;
+  workValueItemCount: number;
+  activeRuleCount: number;
+  totalSessions: number;
+  completedSessions: number;
+  inProgressSessions: number;
+  abandonedSessions: number;
+  currentInterestProfileCount: number;
+}
+
+export interface AdminAssessmentItemDto {
+  id: string;
+  itemCode: string;
+  level: AssessmentLevel;
+  constructDomain: ConstructDomain;
+  dimensionCode: string;
+  promptText: string;
+  responseFormat: ResponseFormat;
+  displayOrder: number;
+  isActive: boolean;
+}
+
+export interface AdminAdaptiveRuleDto {
+  id: string;
+  ruleCode: string;
+  priority: number;
+  triggerType: string;
+  description: string | null;
+  conditionJson: string;
+  isActive: boolean;
+}
+
+export interface AdminVersionDetailDto {
+  id: string;
+  versionCode: string;
+  title: string;
+  status: InstrumentStatus;
+  isExploratory: boolean;
+  disclaimerText: string | null;
+  publishedAt: string | null;
+  items: AdminAssessmentItemDto[];
+  adaptiveRules: AdminAdaptiveRuleDto[];
+}

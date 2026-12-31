@@ -1,5 +1,10 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { PageId, UserRole, UserProfile } from '../types';
+import {
+  DEFAULT_ADMIN_WORKSPACE,
+  getAdminWorkspacePath,
+  parseAdminWorkspaceFromLocation,
+} from '../features/admin/routing';
 import { 
   authApi, 
   onUnauthorized, 
@@ -59,6 +64,7 @@ const getPathForPage = (page: PageId): string => {
   if (page === 'assessment-v2') return '/assessment-v2';
   if (page === 'evidence') return '/evidence';
   if (page === 'guidance') return '/guidance';
+  if (page === 'admin') return getAdminWorkspacePath(DEFAULT_ADMIN_WORKSPACE);
   return `/${page}`;
 };
 
@@ -83,7 +89,7 @@ const getPageFromPath = (path: string): PageId => {
   if (clean === '/assessment-v2') return 'assessment-v2';
   if (clean === '/evidence') return 'evidence';
   if (clean === '/guidance') return 'guidance';
-  if (clean === '/admin') return 'admin';
+  if (clean === '/admin' || clean.startsWith('/admin/')) return 'admin';
   return 'landing';
 };
 
@@ -128,6 +134,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         window.history.pushState({ page: 'discovery' }, '', targetPath);
       }
       setActivePageState('discovery');
+      return;
+    }
+    if (page === 'admin') {
+      const parsed = parseAdminWorkspaceFromLocation(window.location.pathname, window.location.search);
+      const targetPath = parsed ? parsed.canonicalPath : getAdminWorkspacePath(DEFAULT_ADMIN_WORKSPACE);
+      const targetWorkspace = parsed ? parsed.workspace : DEFAULT_ADMIN_WORKSPACE;
+      if (options?.replace) {
+        window.history.replaceState({ page: 'admin', workspace: targetWorkspace }, '', targetPath);
+      } else if (window.location.pathname !== targetPath || window.location.search) {
+        window.history.pushState({ page: 'admin', workspace: targetWorkspace }, '', targetPath);
+      }
+      setActivePageState('admin');
       return;
     }
     const targetPath = getPathForPage(page);

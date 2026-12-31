@@ -26,23 +26,9 @@ import {
   BarChart3
 } from 'lucide-react';
 
-export type AdminWorkspaceKey =
-  | 'overview'
-  | 'analytics'
-  | 'matching'
-  | 'guidance-config'
-  | 'ai'
-  | 'assessment'
-  | 'evidence'
-  | 'resources'
-  | 'users'
-  | 'support'
-  | 'operations'
-  | 'audit'
-  | 'careers'
-  | 'skills'
-  | 'integrity'
-  | 'ingestion';
+import type { AdminWorkspaceKey } from '../routing';
+export type { AdminWorkspaceKey } from '../routing';
+export { ADMIN_WORKSPACE_KEYS } from '../routing';
 
 export type AdminNavGroupKey = 'catalog' | 'data' | 'operations' | 'intelligence';
 
@@ -60,13 +46,6 @@ export interface AdminNavGroupMeta {
   label: string;
   items: AdminNavItemMeta[];
 }
-
-export const ADMIN_WORKSPACE_KEYS: AdminWorkspaceKey[] = [
-  'careers', 'skills', 'assessment', 'evidence', 'resources',
-  'ingestion', 'integrity',
-  'overview', 'users', 'support', 'operations', 'audit',
-  'analytics', 'matching', 'guidance-config', 'ai'
-];
 
 interface AdminShellProps {
   activeWorkspace: AdminWorkspaceKey;
@@ -93,13 +72,11 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
   const {
     maintenanceState,
-    activeConfig,
     systemHealth,
     ticketStats,
     recentErrors,
     skills,
     careers,
-    questions,
     refreshOverview,
     isLoadingOverview,
     databaseSafety
@@ -130,9 +107,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         {
           key: 'assessment',
           label: 'Assessments',
-          description: 'Configure questionnaire sections, options, and skill mappings.',
+          description: 'Inspect Phase 3 progressive assessment versions, items, adaptive branching rules, and session metrics.',
           icon: HelpCircle,
-          badge: questions.length > 0 ? questions.length : undefined,
         },
         {
           key: 'evidence',
@@ -217,21 +193,15 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           icon: BarChart3,
         },
         {
-          key: 'matching',
-          label: 'Matching Engine',
-          description: 'Inspect and publish deterministic career matching configurations.',
-          icon: Sliders,
-        },
-        {
           key: 'guidance-config',
-          label: 'Guidance Config (V2)',
-          description: 'Inspect and version Phase 4 Suitability and Readiness parameters.',
+          label: 'Guidance Config',
+          description: 'Active authoritative Phase 4 Suitability and Readiness parameters.',
           icon: Sliders,
         },
         {
           key: 'ai',
-          label: 'AI Experience',
-          description: 'Inspect AI provider configuration, guardrails, and fallback telemetry.',
+          label: 'AI Control Plane',
+          description: 'Manage global AI switch, local-first provider priority, timeouts, idle shutdown, and telemetry.',
           icon: Sparkles,
         },
       ],
@@ -360,7 +330,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
             <div className="flex items-center gap-1 text-slate-400 font-mono">
               <span>Engine:</span>
-              <strong className="text-cyan-400">{activeConfig?.version || 'Unavailable'}</strong>
+              <strong className="text-cyan-400">{systemHealth?.activeConfigVersion || 'Unavailable'}</strong>
             </div>
           </div>
         </div>

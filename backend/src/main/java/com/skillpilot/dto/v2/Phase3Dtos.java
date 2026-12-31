@@ -88,6 +88,58 @@ public final class Phase3Dtos {
             LocalDateTime publishedAt
     ) {}
 
+    public record AdminAssessmentOverviewDto(
+            String publishedVersionId,
+            String publishedVersionCode,
+            String publishedVersionTitle,
+            long versionCount,
+            long activeItemCount,
+            long level1ItemCount,
+            long level2ItemCount,
+            long riasecItemCount,
+            long workValueItemCount,
+            long activeRuleCount,
+            long totalSessions,
+            long completedSessions,
+            long inProgressSessions,
+            long abandonedSessions,
+            long currentInterestProfileCount
+    ) {}
+
+    public record AdminAssessmentItemDto(
+            String id,
+            String itemCode,
+            AssessmentEnums.AssessmentLevel level,
+            AssessmentEnums.ConstructDomain constructDomain,
+            String dimensionCode,
+            String promptText,
+            AssessmentEnums.ResponseFormat responseFormat,
+            int displayOrder,
+            boolean isActive
+    ) {}
+
+    public record AdminAdaptiveRuleDto(
+            String id,
+            String ruleCode,
+            int priority,
+            AssessmentEnums.TriggerType triggerType,
+            String description,
+            String conditionJson,
+            boolean isActive
+    ) {}
+
+    public record AdminVersionDetailDto(
+            String id,
+            String versionCode,
+            String title,
+            AssessmentEnums.InstrumentStatus status,
+            boolean isExploratory,
+            String disclaimerText,
+            LocalDateTime publishedAt,
+            List<AdminAssessmentItemDto> items,
+            List<AdminAdaptiveRuleDto> adaptiveRules
+    ) {}
+
     public record OptionDto(String optionId, String optionCode, String label, int numericValue) {
         public static OptionDto from(PgAssessmentOption o) {
             return new OptionDto(o.getId(), o.getOptionCode(), o.getLabel(), o.getNumericValue());

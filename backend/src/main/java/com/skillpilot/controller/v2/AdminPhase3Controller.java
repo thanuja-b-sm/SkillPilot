@@ -3,8 +3,13 @@ package com.skillpilot.controller.v2;
 import com.skillpilot.dto.okb.OkbPageResponse;
 import com.skillpilot.dto.v2.Phase3Dtos.*;
 import com.skillpilot.entity.assessment.AssessmentEnums;
+import com.skillpilot.entity.assessment.PgAssessmentVersion;
+import com.skillpilot.exception.ResourceNotFoundException;
+import com.skillpilot.repository.assessment.PgAdaptiveRuleRepository;
 import com.skillpilot.repository.assessment.PgAssessmentItemRepository;
+import com.skillpilot.repository.assessment.PgAssessmentSessionRepository;
 import com.skillpilot.repository.assessment.PgAssessmentVersionRepository;
+import com.skillpilot.repository.assessment.StudentInterestProfileRepository;
 import com.skillpilot.security.SecurityUser;
 import com.skillpilot.service.assessment.StudentEvidenceService;
 import jakarta.validation.Valid;
@@ -29,7 +34,55 @@ public class AdminPhase3Controller {
 
     private final PgAssessmentVersionRepository versionRepo;
     private final PgAssessmentItemRepository itemRepo;
+    private final PgAdaptiveRuleRepository ruleRepo;
+    private final PgAssessmentSessionRepository sessionRepo;
+    private final StudentInterestProfileRepository profileRepo;
     private final StudentEvidenceService evidenceService;
+
+    @GetMapping("/assessment/overview")
+    @Transactional(readOnly = true)
+    public ResponseEntity<AdminAssessmentOverviewDto> getAssessmentOverview() {
+        var versions = versionRepo.findAllByOrderByCreatedAtDesc();
+        PgAssessmentVersion published = versions.stream()
+                .filter(v -> v.getInstrumentStatus() == AssessmentEnums.InstrumentStatus.PUBLISHED)
+                .findFirst()
+                .orElse(null);
+
+        long activeItems = 0, l1 = 0, l2 = 0, riasec = 0, workVal = 0, activeRules = 0;
+        if (published != null) {
+            var items = itemRepo.findByVersionIdAndIsActiveTrueOrderByDisplayOrderAsc(published.getId());
+            activeItems = items.size();
+            l1 = items.stream().filter(i -> i.getLevel() == AssessmentEnums.AssessmentLevel.LEVEL_1).count();
+            l2 = items.stream().filter(i -> i.getLevel() == AssessmentEnums.AssessmentLevel.LEVEL_2).count();
+            riasec = items.stream().filter(i -> i.getConstructDomain() == AssessmentEnums.ConstructDomain.RIASEC).count();
+            workVal = items.stream().filter(i -> i.getConstructDomain() == AssessmentEnums.ConstructDomain.WORK_VALUE).count();
+            activeRules = ruleRepo.findByVersionIdAndIsActiveTrueOrderByPriorityAsc(published.getId()).size();
+        }
+
+        var allSessions = sessionRepo.findAll();
+        long completed = allSessions.stream().filter(s -> s.getStatus() == AssessmentEnums.SessionStatus.COMPLETED).count();
+        long inProgress = allSessions.stream().filter(s -> s.getStatus() == AssessmentEnums.SessionStatus.IN_PROGRESS).count();
+        long abandoned = allSessions.stream().filter(s -> s.getStatus() == AssessmentEnums.SessionStatus.ABANDONED).count();
+        long currentProfiles = profileRepo.findAll().stream().filter(p -> Boolean.TRUE.equals(p.getIsCurrent())).count();
+
+        return ResponseEntity.ok(new AdminAssessmentOverviewDto(
+                published != null ? published.getId() : null,
+                published != null ? published.getVersionCode() : null,
+                published != null ? published.getTitle() : null,
+                versions.size(),
+                activeItems,
+                l1,
+                l2,
+                riasec,
+                workVal,
+                activeRules,
+                allSessions.size(),
+                completed,
+                inProgress,
+                abandoned,
+                currentProfiles
+        ));
+    }
 
     @GetMapping("/assessment/versions")
     @Transactional(readOnly = true)
@@ -39,6 +92,32 @@ public class AdminPhase3Controller {
                         v.getId(), v.getVersionCode(), v.getTitle(), v.getInstrumentStatus(),
                         Boolean.TRUE.equals(v.getIsExploratory()), itemRepo.countByVersionId(v.getId()), v.getPublishedAt()))
                 .toList());
+    }
+
+    @GetMapping("/assessment/versions/{versionId}/details")
+    @Transactional(readOnly = true)
+    public ResponseEntity<AdminVersionDetailDto> getVersionDetails(@PathVariable String versionId) {
+        PgAssessmentVersion v = versionRepo.findById(versionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Assessment version not found: " + versionId));
+
+        var items = itemRepo.findByVersionIdAndIsActiveTrueOrderByDisplayOrderAsc(v.getId()).stream()
+                .map(i -> new AdminAssessmentItemDto(
+                        i.getId(), i.getItemCode(), i.getLevel(), i.getConstructDomain(),
+                        i.getDimensionCode(), i.getPromptText(), i.getResponseFormat(),
+                        i.getDisplayOrder(), Boolean.TRUE.equals(i.getIsActive())))
+                .toList();
+
+        var rules = ruleRepo.findByVersionIdAndIsActiveTrueOrderByPriorityAsc(v.getId()).stream()
+                .map(r -> new AdminAdaptiveRuleDto(
+                        r.getId(), r.getRuleCode(), r.getPriority(), r.getTriggerType(),
+                        r.getDescription(), r.getConditionJson(), Boolean.TRUE.equals(r.getIsActive())))
+                .toList();
+
+        return ResponseEntity.ok(new AdminVersionDetailDto(
+                v.getId(), v.getVersionCode(), v.getTitle(), v.getInstrumentStatus(),
+                Boolean.TRUE.equals(v.getIsExploratory()), v.getDisclaimerText(), v.getPublishedAt(),
+                items, rules
+        ));
     }
 
     @GetMapping("/evidence")
