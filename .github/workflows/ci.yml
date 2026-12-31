@@ -41,7 +41,7 @@ jobs:
         run: ./mvnw -B test
 
   backend-mysql-e2e:
-    name: Backend MySQL 8 Flyway V1-V36 & Cross-Journey E2E
+    name: Backend MySQL 8 Flyway V1-V52 & Cross-Journey E2E
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -72,14 +72,14 @@ jobs:
       - name: Ensure Maven wrapper is executable
         run: chmod +x backend/mvnw
 
-      - name: Run CrossJourneyValidationIntegrationTest against disposable MySQL 8
+      - name: Run V52CrossJourneyMySqlIntegrationTest against disposable MySQL 8
         working-directory: backend
         env:
           E2E_DB_URL: jdbc:mysql://127.0.0.1:3306/skillpilot_e2e?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
           E2E_DB_USERNAME: root
           E2E_DB_PASSWORD: ci_test_only_password
           GEMINI_ENABLED: 'false'
-        run: ./mvnw -B test -Dskillpilot.run.e2e.db.tests=true -Dtest=CrossJourneyValidationIntegrationTest
+        run: ./mvnw -B test -Dskillpilot.run.e2e.db.tests=true -Dtest=V52CrossJourneyMySqlIntegrationTest
 
   frontend:
     name: Frontend Lint, Unit Tests & Build
