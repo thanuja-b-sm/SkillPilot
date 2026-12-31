@@ -28,10 +28,13 @@ class AiCacheServiceTest {
         String fp2 = cacheService.computeFingerprint("user-1", "{\"score\":80}", "CAREER_EXPLANATION", "v1", "gemini-3.8-flash");
         String fp3 = cacheService.computeFingerprint("user-1", "{\"score\":85}", "CAREER_EXPLANATION", "v1", "gemini-3.8-flash");
         String fp4 = cacheService.computeFingerprint("user-1", "{\"score\":80}", "CAREER_EXPLANATION", "v1", "gemini-3.5-flash");
+        String fp5 = cacheService.computeFingerprint("user-1", "{\"score\":80}", "CAREER_EXPLANATION", "v1", "GEMINI", "shared-model");
+        String fp6 = cacheService.computeFingerprint("user-1", "{\"score\":80}", "CAREER_EXPLANATION", "v1", "OPENROUTER", "shared-model");
 
         assertThat(fp1).isEqualTo(fp2);
         assertThat(fp1).isNotEqualTo(fp3);
         assertThat(fp1).isNotEqualTo(fp4);
+        assertThat(fp5).isNotEqualTo(fp6);
     }
 
     @Test

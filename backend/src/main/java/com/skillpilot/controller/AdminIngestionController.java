@@ -169,6 +169,13 @@ public class AdminIngestionController {
         return ResponseEntity.ok(Map.of("status", "SUCCESS", "approvedCount", count, "message", "Bulk approved " + count + " records"));
     }
 
+    @GetMapping("/publish/preview")
+    public ResponseEntity<Map<String, Object>> previewPublish(
+            @RequestParam(required = false) List<String> recordIds
+    ) {
+        return ResponseEntity.ok(publishingService.buildPublishPreview(recordIds));
+    }
+
     @PostMapping({"/publish", "/staged/publish"})
     public ResponseEntity<Map<String, Object>> publishApprovedRecords(
             @RequestBody(required = false) PublishStagedCareersRequest req,

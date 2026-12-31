@@ -27,15 +27,22 @@ public class AiCacheService {
         }
     }
 
+    public static final int MAX_CACHE_ENTRIES = 500;
+
     private final Map<String, CacheEntry> cache = new ConcurrentHashMap<>();
 
     public String computeFingerprint(String userId, String contextJson, String useCase, String promptVersion, String model) {
+        return computeFingerprint(userId, contextJson, useCase, promptVersion, "default", model);
+    }
+
+    public String computeFingerprint(String userId, String contextJson, String useCase, String promptVersion, String providerId, String model) {
         try {
-            String raw = String.format("%s:%s:%s:%s:%s",
+            String raw = String.format("%s:%s:%s:%s:%s:%s",
                     userId != null ? userId : "anon",
                     contextJson != null ? contextJson : "",
                     useCase,
                     promptVersion,
+                    providerId != null ? providerId : "default",
                     model);
 
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -66,8 +73,19 @@ public class AiCacheService {
 
     public void put(String key, AiStructuredResponse response) {
         if (key == null || response == null) return;
+        Instant now = Instant.now();
+        if (cache.size() >= MAX_CACHE_ENTRIES) {
+            cache.entrySet().removeIf(e -> now.isAfter(e.getValue().expiresAt));
+            if (cache.size() >= MAX_CACHE_ENTRIES) {
+                var iter = cache.keySet().iterator();
+                if (iter.hasNext()) {
+                    iter.next();
+                    iter.remove();
+                }
+            }
+        }
         int ttlMinutes = geminiProperties.getCacheTtlMinutes() > 0 ? geminiProperties.getCacheTtlMinutes() : 60;
-        Instant expiresAt = Instant.now().plusSeconds((long) ttlMinutes * 60);
+        Instant expiresAt = now.plusSeconds((long) ttlMinutes * 60);
         cache.put(key, new CacheEntry(response, expiresAt));
     }
 

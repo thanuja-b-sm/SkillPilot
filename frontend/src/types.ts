@@ -10,6 +10,9 @@ export type PageId =
   | 'skill-gap' 
   | 'roadmap' 
   | 'support'
+  | 'assessment-v2'
+  | 'evidence'
+  | 'guidance'
   | 'admin';
 
 export type UserRole = 'guest' | 'student' | 'admin';
@@ -337,6 +340,9 @@ export interface RoadmapTask {
   completedAt?: string | null;
   skippedAt?: string | null;
   note?: string | null;
+  sourceRequirementSkillId?: string | null;
+  learningOutcome?: string | null;
+  effortProvenance?: string | null;
 }
 
 export interface RoadmapMilestone {
@@ -357,6 +363,8 @@ export interface RoadmapMilestone {
   tasksCount: number;
   completedTasksCount: number;
   completedAt?: string | null;
+  effortProvenance?: string | null;
+  effortConfidence?: string | null;
   tasks: RoadmapTask[];
 
   // Legacy compatibility fields
@@ -427,12 +435,32 @@ export interface CareerRoadmap {
   expectedEndDate?: string;
   status?: 'ACTIVE' | 'COMPLETED' | 'ARCHIVED' | 'STALE' | string;
   algorithmVersion?: string;
+  sourceEvaluationId?: string | null;
+  sourceSnapshotSha256?: string | null;
+  sourceConfigVersion?: string | null;
+  capacityBufferRatio?: number;
+  versionNumber?: number;
+  supersedesRoadmapId?: string | null;
+  startingLevel?: string | null;
+  desiredLevel?: string | null;
+  personalInstructions?: string | null;
+  preferenceSignals?: string[];
+  pacingProfile?: string | null;
+  feasibilityStatus?: 'REALISTIC' | 'STRETCHED' | 'NOT_FEASIBLE' | string | null;
+  estimatedRequiredHours?: number | null;
+  feasibilityMessage?: string | null;
+  suggestedDurationMonths?: number | null;
+  suggestedWeeklyHours?: number | null;
+  planningRationale?: string | null;
   gapFingerprint?: string | null;
   adaptiveStatus?: 'ON_TRACK' | 'AT_RISK' | 'BEHIND' | 'ADAPTED' | 'STALE' | 'COMPLETED' | string;
   currentFocus?: RoadmapCurrentFocus | null;
   nextBestAction?: RoadmapNextAction | null;
   isStale?: boolean;
   staleReason?: string | null;
+  staleReasonCode?: string | null;
+  hasProvisionalMetadata?: boolean;
+  provisionalSkillCount?: number;
   onTrackStatus?: 'ON_TRACK' | 'AT_RISK' | 'BEHIND' | 'COMPLETED' | string;
   onTrackMessage?: string;
   currentCalendarWeek?: number;
@@ -450,13 +478,6 @@ export interface CareerRoadmap {
   overallTimeline?: string;
   overallReadiness?: number;
   aiExplanation?: string;
-}
-
-export interface SystemConfig {
-  technicalWeight: number;
-  questionnaireWeight: number;
-  essentialSkillPenalty: number;
-  minimumMatchThreshold: number;
 }
 
 export interface SystemHealthResponse {
@@ -595,6 +616,8 @@ export type LearningResourceInteractionType =
   | 'OPENED'
   | 'SAVED'
   | 'UNSAVED'
+  | 'HELPFUL'
+  | 'NOT_HELPFUL'
   | 'COMPLETED_SELF_REPORTED';
 
 export type LearningResourceFeedback =
@@ -625,6 +648,13 @@ export interface LearningResource {
   skills?: { skillId: string; skillName?: string }[];
   mappedSkillIds?: string[];
   verificationStatus?: string;
+  verificationMethod?: string;
+  lastVerificationAttemptAt?: string | null;
+  lastHttpStatus?: number | null;
+  finalCanonicalUrl?: string | null;
+  verificationFailureReason?: string | null;
+  verifierVersion?: string | null;
+  sourceAuthority?: string;
   clickCount?: number;
   completionCount?: number;
 }

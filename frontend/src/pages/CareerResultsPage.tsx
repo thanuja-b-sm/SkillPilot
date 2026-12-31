@@ -1118,7 +1118,7 @@ export const CareerResultsPage: React.FC = () => {
         error={aiError}
         onRetry={() => triggerCareerAiExplanation(aiCareerTarget?.id, aiCareerTarget?.title)}
         contextTitle={aiCareerTarget?.title ? `AI Analysis: ${aiCareerTarget.title}` : 'Career Match Explanation'}
-        contextSubtitle="Deterministic match weights explained using Gemini intelligence"
+        contextSubtitle="Deterministic match weights explained by SkillPilot AI"
       />
 
     </div>

@@ -51,7 +51,6 @@ const EMPLOYMENT_STATUS_OPTIONS = [
 ];
 
 import { useTargetCareer } from '../features/target/useTargetCareer';
-import { useCareerMatches } from '../features/matches/useCareerMatches';
 
 export const ProfilePage: React.FC = () => {
   const { 
@@ -60,8 +59,7 @@ export const ProfilePage: React.FC = () => {
     navigateTo, 
     showToast
   } = useApp();
-  const { selectedTargetCareer, careers } = useTargetCareer();
-  const { recalculate: recalculateCareerMatches } = useCareerMatches();
+  const { selectedTargetCareer } = useTargetCareer();
 
 
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
@@ -159,7 +157,7 @@ export const ProfilePage: React.FC = () => {
 
   const handlePillarClick = (pillarId: string) => {
     if (pillarId === 'skills' || pillarId === 'interests') {
-      navigateTo('discovery');
+      navigateTo(pillarId === 'interests' ? 'assessment-v2' : 'evidence');
     } else {
       openModal(pillarId as ActiveModal);
     }
@@ -197,8 +195,8 @@ export const ProfilePage: React.FC = () => {
     { id: 'identity', label: 'Identity', isComplete: isIdentityComplete, missingMsg: 'Add your professional title and location.' },
     { id: 'education', label: 'Education', isComplete: isEducationComplete, missingMsg: 'Add your degree, major, and institution.' },
     { id: 'experience', label: 'Experience', isComplete: isExperienceComplete, missingMsg: 'Set your current employment status.' },
-    { id: 'interests', label: 'Interests', isComplete: isInterestsSelected, missingMsg: 'Explore and calibrate interest domains in Career Discovery.' },
-    { id: 'skills', label: 'Skills', isComplete: isSkillsAssessed, missingMsg: 'Assess relevant skills via Career Discovery.' }
+    { id: 'interests', label: 'Interests', isComplete: isInterestsSelected, missingMsg: 'Complete Discover Yourself to understand your interests.' },
+    { id: 'skills', label: 'Skills', isComplete: isSkillsAssessed, missingMsg: 'Add your skills and self-reported levels in Your Skills.' }
   ];
 
   const completedPillarsCount = readinessPillars.filter(p => p.isComplete).length;
@@ -242,7 +240,6 @@ export const ProfilePage: React.FC = () => {
       setUserProfile(updated);
       showToast('Identity updated successfully.', 'success');
       closeModal();
-      recalculateCareerMatches().catch(() => null);
     } catch (err: any) {
       showToast(err.message || 'Failed to update identity.', 'error');
     } finally {
@@ -267,9 +264,8 @@ export const ProfilePage: React.FC = () => {
           : undefined
       });
       setUserProfile(updated);
-      showToast('Education foundation saved.', 'success');
+      showToast('Education saved. Refresh Guidance to update Suitability with your academic field.', 'success');
       closeModal();
-      recalculateCareerMatches().catch(() => null);
     } catch (err: any) {
       showToast(err.message || 'Failed to update education.', 'error');
     } finally {
@@ -292,7 +288,6 @@ export const ProfilePage: React.FC = () => {
       setUserProfile(updated);
       showToast('Experience background saved.', 'success');
       closeModal();
-      recalculateCareerMatches().catch(() => null);
     } catch (err: any) {
       showToast(err.message || 'Failed to update experience.', 'error');
     } finally {
@@ -649,7 +644,7 @@ export const ProfilePage: React.FC = () => {
               className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Compass className="w-3.5 h-3.5 text-purple-600" />
-              <span>Explore in Discovery</span>
+              <span>Discover Yourself</span>
             </button>
           </div>
         </div>
@@ -727,7 +722,7 @@ export const ProfilePage: React.FC = () => {
                   className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer flex items-center gap-1.5 mx-auto"
                 >
                   <Compass className="w-3.5 h-3.5" />
-                  <span>Start Career Discovery</span>
+                  <span>Add Your Skills</span>
                 </button>
               </div>
             )}
@@ -872,7 +867,7 @@ export const ProfilePage: React.FC = () => {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => navigateTo('results')}
+            onClick={() => navigateTo('guidance')}
             className="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
           >
             <span>View Matches</span>

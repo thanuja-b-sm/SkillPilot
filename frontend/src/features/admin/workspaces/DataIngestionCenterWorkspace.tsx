@@ -26,6 +26,8 @@ import {
   Activity
 } from 'lucide-react';
 import { marketApi } from '../../../api/market.api';
+import { SkillCurationPanel } from './SkillCurationPanel';
+import { apiClient } from '../../../api/client';
 import {
   MarketSourceHealth,
   DataIngestionRun,
@@ -39,7 +41,7 @@ interface DataIngestionCenterWorkspaceProps {
   adminCenter: any;
 }
 
-type IngestionTab = 'sources' | 'runs' | 'staging' | 'csv' | 'mappings' | 'publish';
+type IngestionTab = 'sources' | 'runs' | 'staging' | 'csv' | 'mappings' | 'curation' | 'publish';
 
 export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspaceProps> = ({ adminCenter }) => {
   const [activeTab, setActiveTab] = useState<IngestionTab>('sources');
@@ -83,8 +85,11 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
   const [newAliasText, setNewAliasText] = useState('');
 
   // Publish State
-  const [publishNotes, setPublishNotes] = useState('Ingestion Release Phase 10');
+  const [publishNotes, setPublishNotes] = useState('Reviewed ICT catalog release');
   const [isPublishing, setIsPublishing] = useState(false);
+  const [publishPreview, setPublishPreview] = useState<Awaited<ReturnType<typeof marketApi.getPublishPreview>> | null>(null);
+  const [selectedPublishIds, setSelectedPublishIds] = useState<string[]>([]);
+  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
 
   const careersList = adminCenter?.careers || [];
 
@@ -164,6 +169,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
     if (activeTab === 'runs') loadRuns();
     if (activeTab === 'staging') loadStagedRecords();
     if (activeTab === 'mappings') loadMappingsAndAliases();
+    if (activeTab === 'publish') loadPublishPreview();
   }, [activeTab, stagingSourceFilter, stagingStatusFilter, mappingCareerFilter]);
 
   // Test Live Connection
@@ -225,14 +231,44 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
     }
   };
 
+  // Publish Preview
+  const loadPublishPreview = async (explicitIds?: string[]) => {
+    try {
+      setIsLoadingPreview(true);
+      const res = await marketApi.getPublishPreview(explicitIds);
+      setPublishPreview(res);
+      if (!explicitIds) {
+        // Default to selecting NO unrelated records if mixed; pre-select ready PHASE4_BUNDLE records only when present,
+        // otherwise select ready records explicitly so admin always confirms exact checkboxes.
+        const readyIds = res.approvedRecords.filter(r => r.readyForPublication).map(r => r.id);
+        setSelectedPublishIds(readyIds);
+      }
+    } catch (err: any) {
+      showFeedback(err?.message || 'Failed to load publish preview', 'error');
+    } finally {
+      setIsLoadingPreview(false);
+    }
+  };
+
   // Publish
   const handlePublish = async () => {
-    if (!window.confirm('Are you sure you want to promote approved staged records to authoritative master data and create a new dataset version?')) {
+    const idsToPublish = selectedPublishIds;
+    if (publishPreview && idsToPublish.length === 0) {
+      showFeedback('Select at least one approved record to publish.', 'error');
+      return;
+    }
+    const summaryText = publishPreview
+      ? `Publish ${idsToPublish.length} selected approved record(s) as dataset version ${publishPreview.proposedVersion}?\n\nActive careers: ${publishPreview.currentActiveCareerCount} -> ${publishPreview.projectedActiveCareerCount}\nPending review / rejected / unselected records will NOT be published.`
+      : 'Are you sure you want to promote approved staged records to authoritative master data and create a new dataset version?';
+    if (!window.confirm(summaryText)) {
       return;
     }
     try {
       setIsPublishing(true);
-      const res = await marketApi.publishStagedCareers({ notes: publishNotes });
+      const res = await marketApi.publishStagedCareers({
+        notes: publishNotes,
+        ...(idsToPublish.length > 0 ? { recordIds: idsToPublish } : {}),
+      });
       showFeedback(
         `Published ${res.publishedCount} records as version ${res.versionNumber} (Integrity: ${res.integrityStatus} ${res.integrityScore}/100)`,
         'success'
@@ -240,6 +276,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
       await Promise.all([
         loadStagedRecords(),
         loadSources(),
+        loadPublishPreview(),
         adminCenter?.refreshCareers?.(),
         adminCenter?.refreshOverview?.(),
       ]);
@@ -428,6 +465,7 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
           { key: 'staging', label: `Staged Queue (${stagedTotal})`, icon: Eye },
           { key: 'csv', label: 'Release Import (Preview -> Stage)', icon: FileSpreadsheet },
           { key: 'mappings', label: 'Mappings & Aliases', icon: Sliders },
+          { key: 'curation', label: 'Skill & Requirement Curation', icon: CheckCheck },
           { key: 'publish', label: 'Publish Center', icon: UploadCloud }
         ].map(t => {
           const Icon = t.icon;
@@ -675,15 +713,17 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
               </select>
             </div>
 
-            {stagingStatusFilter === 'PENDING_REVIEW' && (
-              <button
-                onClick={handleBulkApprove}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition shadow-sm cursor-pointer"
-              >
-                <CheckCheck className="w-3.5 h-3.5" />
-                Bulk Approve High-Confidence Matches
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {stagingStatusFilter === 'PENDING_REVIEW' && (
+                <button
+                  onClick={handleBulkApprove}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition shadow-sm cursor-pointer"
+                >
+                  <CheckCheck className="w-3.5 h-3.5" />
+                  Bulk Approve High-Confidence Matches
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Staged Records Table */}
@@ -815,7 +855,90 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
 
                   {selectedRecordForDiff.diffSummaryJson && (() => {
                     try {
-                      const parsed = JSON.parse(selectedRecordForDiff.diffSummaryJson) as Record<string, { before?: unknown; after?: unknown }>;
+                      const rawParsed = JSON.parse(selectedRecordForDiff.diffSummaryJson) as Record<string, unknown>;
+                      if (rawParsed.bundleType === 'PHASE4_ICT_EXPANSION') {
+                        const rawR = (rawParsed.riasecRaw1to7 ?? {}) as Record<string, number>;
+                        const normR = (rawParsed.riasecNormalized0to100 ?? {}) as Record<string, number>;
+                        const skills = Array.isArray(rawParsed.sourceSkillsPendingReview)
+                          ? (rawParsed.sourceSkillsPendingReview as Array<Record<string, unknown>>)
+                          : [];
+                        const overlap = rawParsed.overlapNotice as Record<string, unknown> | undefined;
+                        const existingMappings = overlap && Array.isArray(overlap.existingCareerMappings)
+                          ? (overlap.existingCareerMappings as Array<Record<string, unknown>>)
+                          : [];
+                        return (
+                          <div className="space-y-3" data-testid="phase4-candidate-inspect">
+                            {overlap && overlap.warning === true && (
+                              <div className="bg-amber-950/50 p-3 rounded-lg border border-amber-700/70 text-xs text-amber-200 space-y-1.5" data-testid="phase4-overlap-warning">
+                                <div className="font-bold text-amber-300 uppercase text-[11px]">
+                                  Overlap Warning — Manual Review Required
+                                </div>
+                                <p>{String(overlap.message ?? '')}</p>
+                                {Number(overlap.priorStagedCount ?? 0) > 0 && (
+                                  <p className="text-[11px] text-amber-100/90">
+                                    Prior staged records: <strong>{String(overlap.priorStagedCount)}</strong>
+                                    {Array.isArray(overlap.priorSourceVersions) && overlap.priorSourceVersions.length > 0 && (
+                                      <> ({overlap.priorSourceVersions.map(String).join(', ')})</>
+                                    )}
+                                    {Array.isArray(overlap.priorProposedCareerIds) && overlap.priorProposedCareerIds.length > 0 && (
+                                      <> · Proposed IDs: <strong>{overlap.priorProposedCareerIds.map(String).join(', ')}</strong></>
+                                    )}
+                                  </p>
+                                )}
+                                {existingMappings.length > 0 && (
+                                  <div className="text-[11px] text-amber-100/90">
+                                    Existing career mappings:{' '}
+                                    {existingMappings
+                                      .map(m => `${String(m.careerId ?? '?')} (${String(m.sourceVersion ?? '?')}, ${String(m.reviewStatus ?? '?')})`)
+                                      .join('; ')}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                            <div className="bg-slate-950 p-3 rounded-lg border border-indigo-800/60 text-xs text-slate-300 space-y-1">
+                              <div className="font-bold text-indigo-300 uppercase text-[11px]">
+                                Phase 4 O*NET {String(rawParsed.sourceRelease ?? '31.1')} ICT Candidate Provenance
+                              </div>
+                              <p>
+                                License: <strong>{String(rawParsed.license ?? 'CC BY 4.0')}</strong> · Scale: <strong>{String(rawParsed.sourceScaleRiasec ?? 'ONET_1_7')}</strong>
+                              </p>
+                              <p className="text-[11px] text-slate-400">
+                                {String(rawParsed.attribution ?? '')}
+                              </p>
+                            </div>
+                            <div className="bg-slate-950 p-3 rounded-lg border border-slate-800 space-y-2">
+                              <div className="font-bold text-slate-200 text-xs uppercase">RIASEC Profile (Raw 1–7 vs Normalized 0–100)</div>
+                              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center text-[11px]">
+                                {['R', 'I', 'A', 'S', 'E', 'C'].map(dim => (
+                                  <div key={dim} className="p-2 rounded bg-slate-900 border border-slate-800">
+                                    <div className="font-bold text-indigo-300">{dim}</div>
+                                    <div className="text-slate-400">Raw: {rawR[dim] ?? '—'}</div>
+                                    <div className="text-emerald-300 font-semibold">Norm: {normR[dim] ?? '—'}</div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                            {skills.length > 0 && (
+                              <div className="bg-slate-950 p-3 rounded-lg border border-slate-800 space-y-2">
+                                <div className="font-bold text-amber-300 text-xs uppercase">
+                                  Source O*NET Skills ({skills.length}) — Pending Review (Not Active Readiness Requirements)
+                                </div>
+                                <div className="max-h-40 overflow-y-auto divide-y divide-slate-800 text-[11px]">
+                                  {skills.map((s, idx) => (
+                                    <div key={idx} className="py-1.5 flex items-center justify-between gap-2 text-slate-300">
+                                      <span>{String(s.source_label ?? s.source_element_id ?? '')}</span>
+                                      <span className="text-slate-400 font-mono">
+                                        IM: {String(s.onet_importance_im ?? '—')} · LV: {String(s.onet_level_lv ?? '—')} · Req: Unset
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      }
+                      const parsed = rawParsed as Record<string, { before?: unknown; after?: unknown }>;
                       const entries = Object.entries(parsed);
                       if (entries.length > 0 && typeof entries[0][1] === 'object' && entries[0][1] !== null) {
                         return entries.map(([field, diff]) => (
@@ -1075,7 +1198,39 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
       {/* TAB 5: MAPPINGS & ALIASES                                                 */}
       {/* ========================================================================= */}
       {activeTab === 'mappings' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-900 border border-slate-800 rounded-xl p-4 text-xs">
+            <div className="space-y-2">
+              <div className="font-bold text-indigo-300">External Occupation Mapping (Crosswalk)</div>
+              <p className="text-slate-400 leading-relaxed">
+                Links a canonical SkillPilot career to an external occupation identifier (O*NET SOC or BLS SOC). Used by <span className="font-mono text-slate-300">CareerIngestionPipelineService</span> during imports and market observation lookups — it does <strong>not</strong> directly change student suitability or readiness scores.
+              </p>
+              <div className="p-2 rounded-lg bg-slate-950 border border-slate-800 font-mono text-[10px] text-indigo-200">
+                External data -&gt; Occupation ID -&gt; Mapping lookup -&gt; Canonical SkillPilot career -&gt; Staged ingestion
+              </div>
+              <p className="text-[11px] font-mono text-slate-300">
+                Example: Backend Developer &rarr; ONET 15-1252.00
+              </p>
+            </div>
+            <div className="space-y-2">
+              <div className="font-bold text-emerald-300">Career Title Alias (Normalization)</div>
+              <p className="text-slate-400 leading-relaxed">
+                Links an alternative job title to an existing canonical career (case-insensitive, trimmed). Checked as a fallback when an external source lacks an ID match during staging and duplicate detection.
+              </p>
+              <div className="p-2 rounded-lg bg-slate-950 border border-slate-800 font-mono text-[10px] text-emerald-200">
+                Alternative job title -&gt; Alias lookup -&gt; Canonical SkillPilot career
+              </div>
+              <p className="text-[11px] font-mono text-slate-300">
+                Example: Server-Side Developer &rarr; Backend Developer
+              </p>
+            </div>
+            <div className="md:col-span-2 pt-2 border-t border-slate-800 text-[11px] text-slate-400 flex flex-wrap gap-x-6 gap-y-1">
+              <span><strong className="text-slate-300">When changes take effect:</strong> Immediately for the next ingestion run / market lookup (no restart needed). Already-staged records are not retroactively rewritten.</span>
+              <span><strong className="text-slate-300">Unmapped occupations:</strong> Staged as <span className="font-mono text-amber-300">NEW_CAREER</span> candidates awaiting admin review.</span>
+              <span><strong className="text-slate-300">Duplicate mappings:</strong> Upserted on <span className="font-mono text-slate-300">(careerId, source, externalId)</span>.</span>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* External Mappings Section */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -1205,34 +1360,148 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
             </div>
           </div>
         </div>
+        </div>
       )}
+
+      {/* TAB 5B: SKILL & REQUIREMENT CURATION (V46) */}
+      {activeTab === 'curation' && <SkillCurationPanel />}
 
       {/* ========================================================================= */}
       {/* TAB 6: PUBLISH CENTER & DATASET RELEASES                                  */}
       {/* ========================================================================= */}
       {activeTab === 'publish' && (
-        <div className="max-w-2xl mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-indigo-600/20 border border-indigo-500/40 text-indigo-400 flex items-center justify-center font-bold">
-              <UploadCloud className="w-6 h-6" />
+        <div className="max-w-4xl mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-600/20 border border-indigo-500/40 text-indigo-400 flex items-center justify-center font-bold">
+                <UploadCloud className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">Dataset Release Preview & Selective Promotion</h3>
+                <p className="text-xs text-slate-400">
+                  Review exactly which approved records will be published. Approving a candidate does not publish it automatically.
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className="text-base font-bold text-white">Dataset Release & Promotion Gateway</h3>
-              <p className="text-xs text-slate-400">
-                Safely promote validated and approved staged career records to the live authoritative catalog.
-              </p>
-            </div>
+            <button
+              type="button"
+              onClick={() => loadPublishPreview()}
+              disabled={isLoadingPreview}
+              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-semibold border border-slate-700 cursor-pointer"
+            >
+              {isLoadingPreview ? 'Refreshing...' : 'Refresh Preview'}
+            </button>
           </div>
 
-          <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3 text-xs">
-            <div className="font-bold text-indigo-300">Phase 5 & 10 Dataset Integration Contract:</div>
-            <ul className="text-slate-400 space-y-1.5 list-disc list-inside">
-              <li>Creates a new sequential <span className="text-slate-200 font-mono">CareerDatasetVersion</span> (e.g. golden-2026.11).</li>
-              <li>Preserves previous dataset version snapshots and all historical <span className="text-slate-200 font-mono">RecommendationRun</span> records.</li>
-              <li>Records an immutable administrative audit log with SHA-256 integrity hash.</li>
-              <li>Runs deterministic dataset integrity verification before confirming publication.</li>
-            </ul>
-          </div>
+          {publishPreview && (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                  <div className="text-slate-400">Dataset Version</div>
+                  <div className="font-bold text-white font-mono mt-1">
+                    {publishPreview.currentActiveVersion} → {publishPreview.proposedVersion}
+                  </div>
+                </div>
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                  <div className="text-slate-400">Active Careers</div>
+                  <div className="font-bold text-emerald-300 mt-1">
+                    {publishPreview.currentActiveCareerCount} → {publishPreview.projectedActiveCareerCount}
+                  </div>
+                </div>
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                  <div className="text-slate-400">Approved (Ready / Incomplete)</div>
+                  <div className="font-bold text-indigo-300 mt-1">
+                    {publishPreview.approvedReadyCount} / {publishPreview.approvedIncompleteCount}
+                  </div>
+                </div>
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                  <div className="text-slate-400">Pending / Rejected / Published</div>
+                  <div className="font-bold text-slate-200 mt-1">
+                    {publishPreview.pendingReviewCount} / {publishPreview.rejectedCount} / {publishPreview.publishedCount}
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 text-xs space-y-1.5">
+                <div className="font-bold text-slate-200">Release Impact Summary (selected records)</div>
+                <div className="text-slate-400">
+                  New careers: <strong className="text-white">{publishPreview.newCareersCount}</strong> · Updated careers: <strong className="text-white">{publishPreview.updatedCareersCount}</strong> · New 6/6 RIASEC profiles: <strong className="text-white">{publishPreview.newRiasecProfilesCount}</strong> · Excluded unreviewed source skills: <strong className="text-amber-300">{publishPreview.excludedSourceSkillsCount}</strong>
+                </div>
+              </div>
+
+              {publishPreview.validationWarnings.length > 0 && (
+                <div className="bg-amber-950/40 border border-amber-700/60 rounded-xl p-3 text-xs text-amber-200 space-y-1">
+                  <div className="font-bold text-amber-300">Warnings & Review Notices</div>
+                  <ul className="list-disc list-inside space-y-0.5">
+                    {publishPreview.validationWarnings.map((w, i) => <li key={i}>{w}</li>)}
+                  </ul>
+                </div>
+              )}
+
+              <div className="overflow-x-auto border border-slate-800 rounded-xl">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-950 text-slate-400 uppercase text-[10px]">
+                    <tr>
+                      <th className="p-2.5">Publish?</th>
+                      <th className="p-2.5">Career / ID</th>
+                      <th className="p-2.5">Source / Release</th>
+                      <th className="p-2.5">Type</th>
+                      <th className="p-2.5">RIASEC</th>
+                      <th className="p-2.5">Pending Skills</th>
+                      <th className="p-2.5">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800">
+                    {publishPreview.approvedRecords.length === 0 ? (
+                      <tr><td colSpan={7} className="p-4 text-center text-slate-500">No approved records waiting for publication.</td></tr>
+                    ) : publishPreview.approvedRecords.map(rec => {
+                      const checked = selectedPublishIds.includes(rec.id);
+                      return (
+                        <tr key={rec.id} className="hover:bg-slate-800/40">
+                          <td className="p-2.5">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={!rec.readyForPublication}
+                              onChange={e => {
+                                setSelectedPublishIds(prev => e.target.checked ? [...prev, rec.id] : prev.filter(id => id !== rec.id));
+                              }}
+                            />
+                          </td>
+                          <td className="p-2.5">
+                            <div className="font-semibold text-white">{rec.proposedTitle}</div>
+                            <div className="text-[11px] font-mono text-slate-400">{rec.proposedCareerId} · {rec.proposedCategory}</div>
+                          </td>
+                          <td className="p-2.5 font-mono text-[11px] text-slate-300">
+                            {rec.source} {rec.sourceExternalId}<div className="text-slate-500">{rec.sourceVersion ?? '—'} · {rec.triggerType ?? '—'}</div>
+                          </td>
+                          <td className="p-2.5 text-slate-300">{rec.changeType}</td>
+                          <td className="p-2.5">
+                            {rec.hasPhase4Riasec && rec.riasecComplete ? (
+                              <span className="text-emerald-300 font-semibold">6/6 Ready</span>
+                            ) : (
+                              <span className="text-slate-400">None</span>
+                            )}
+                          </td>
+                          <td className="p-2.5 text-slate-400">{rec.pendingSourceSkillsCount} excluded</td>
+                          <td className="p-2.5">
+                            {rec.readyForPublication ? (
+                              <span className="text-emerald-300 font-semibold">Ready</span>
+                            ) : (
+                              <span className="text-rose-300 font-semibold">{rec.validationIssues.join('; ')}</span>
+                            )}
+                            {rec.hasOverlapWarning && (
+                              <div className="text-[10px] text-amber-300">Overlap warning</div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
 
           <div className="space-y-2">
             <label className="text-xs font-bold text-slate-300">Release Notes / Changelog:</label>
@@ -1248,11 +1517,11 @@ export const DataIngestionCenterWorkspace: React.FC<DataIngestionCenterWorkspace
           <div className="pt-2">
             <button
               onClick={handlePublish}
-              disabled={isPublishing}
-              className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 cursor-pointer"
+              disabled={isPublishing || (publishPreview !== null && selectedPublishIds.length === 0)}
+              className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 cursor-pointer"
             >
               <UploadCloud className="w-4 h-4" />
-              {isPublishing ? 'Promoting Dataset...' : 'Promote & Publish Approved Records'}
+              {isPublishing ? 'Promoting Dataset...' : `Publish ${selectedPublishIds.length} Selected Approved Record(s)`}
             </button>
           </div>
         </div>

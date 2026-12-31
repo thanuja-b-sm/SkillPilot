@@ -1,11 +1,15 @@
 package com.skillpilot.service.market;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.skillpilot.dto.request.PublishStagedCareersRequest;
 import com.skillpilot.entity.*;
+import com.skillpilot.entity.okb.CareerRiasecProfile;
+import com.skillpilot.entity.okb.OkbEnums;
 import com.skillpilot.exception.BadRequestException;
 import com.skillpilot.repository.*;
+import com.skillpilot.repository.okb.CareerRiasecProfileRepository;
 import com.skillpilot.service.AdminAuditService;
 import com.skillpilot.service.DatasetIntegrityService;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -28,13 +33,181 @@ public class CareerMarketPublishingService {
     private final CareerDatasetVersionRepository datasetVersionRepository;
     private final SkillRepository skillRepository;
     private final CareerSkillRequirementRepository requirementRepository;
+    private final CareerRiasecProfileRepository careerRiasecProfileRepository;
     private final AdminAuditService auditService;
     private final DatasetIntegrityService integrityService;
     private final ObjectMapper objectMapper;
 
+    @Transactional(readOnly = true)
+    public Map<String, Object> buildPublishPreview(List<String> requestedRecordIds) {
+        List<StagedCareerRecord> allApproved = stagedRecordRepository.findByReviewStatus("APPROVED");
+        Set<String> selectedSet = new LinkedHashSet<>();
+        if (requestedRecordIds != null) {
+            for (String raw : requestedRecordIds) {
+                if (raw != null && !raw.isBlank()) {
+                    selectedSet.add(raw.trim());
+                }
+            }
+        }
+        boolean explicitSelection = !selectedSet.isEmpty();
+
+        Optional<CareerDatasetVersion> currentOpt = datasetVersionRepository.findFirstByStatusOrderByPublishedAtDesc("ACTIVE");
+        String currentVersion = currentOpt.map(CareerDatasetVersion::getVersion).orElse("golden-2026.10");
+        String proposedVersion = incrementVersion(currentVersion);
+        long currentActiveCareers = careerRepository.countByIsActiveTrue();
+
+        List<Map<String, Object>> recordPreviews = new ArrayList<>();
+        List<String> validationWarnings = new ArrayList<>();
+
+        int readyCount = 0;
+        int incompleteCount = 0;
+        int newCareers = 0;
+        int updatedCareers = 0;
+        int newRiasec = 0;
+        int missingRiasec = 0;
+        int excludedSourceSkills = 0;
+
+        for (StagedCareerRecord rec : allApproved) {
+            boolean isSelected = !explicitSelection || selectedSet.contains(rec.getId());
+            List<String> issues = new ArrayList<>();
+
+            String careerId = rec.getProposedCareerId();
+            boolean existsInCareers = (careerId != null && !careerId.isBlank() && careerRepository.existsById(careerId))
+                    || (rec.getProposedTitle() != null && !rec.getProposedTitle().isBlank() && careerRepository.findByTitle(rec.getProposedTitle()).isPresent());
+
+            if (rec.getProposedTitle() == null || rec.getProposedTitle().isBlank()) issues.add("Missing proposedTitle");
+            if (rec.getProposedCategory() == null || rec.getProposedCategory().isBlank()) issues.add("Missing proposedCategory");
+            if (rec.getProposedDescription() == null || rec.getProposedDescription().isBlank()) issues.add("Missing proposedDescription");
+
+            boolean hasPhase4Riasec = false;
+            boolean riasecComplete = false;
+            Map<String, Object> riasecNormalized = null;
+            int pendingSkills = 0;
+            boolean hasOverlap = false;
+
+            if (rec.getDiffSummaryJson() != null && !rec.getDiffSummaryJson().isBlank()) {
+                try {
+                    JsonNode diff = objectMapper.readTree(rec.getDiffSummaryJson());
+                    if (Phase4CandidateStagingService.BUNDLE_TYPE.equals(diff.path("bundleType").asText(""))) {
+                        hasPhase4Riasec = true;
+                        JsonNode raw = diff.path("riasecRaw1to7");
+                        JsonNode norm = diff.path("riasecNormalized0to100");
+                        boolean allPresent = true;
+                        for (String d : List.of("R", "I", "A", "S", "E", "C")) {
+                            if (!raw.has(d) || !raw.get(d).isNumber() || !norm.has(d) || !norm.get(d).isNumber()) {
+                                allPresent = false;
+                                break;
+                            }
+                        }
+                        riasecComplete = allPresent;
+                        if (allPresent) {
+                            riasecNormalized = objectMapper.convertValue(norm, new TypeReference<Map<String, Object>>() {});
+                        } else {
+                            issues.add("Incomplete Phase 4 RIASEC profile (requires 6/6 R,I,A,S,E,C)");
+                        }
+                        if (diff.path("sourceSkillsPendingReview").isArray()) {
+                            pendingSkills = diff.path("sourceSkillsPendingReview").size();
+                        }
+                        hasOverlap = diff.path("overlapNotice").path("warning").asBoolean(false);
+                    }
+                } catch (Exception e) {
+                    issues.add("Unparseable diff_summary_json");
+                }
+            }
+
+            boolean ready = issues.isEmpty();
+            if (ready) readyCount++;
+            else incompleteCount++;
+
+            if (isSelected) {
+                if (existsInCareers) updatedCareers++;
+                else if (ready) newCareers++;
+                if (hasPhase4Riasec && riasecComplete) newRiasec++;
+                else missingRiasec++;
+                excludedSourceSkills += pendingSkills;
+                if (hasOverlap) {
+                    validationWarnings.add("[" + rec.getSourceExternalId() + "] " + rec.getProposedTitle()
+                            + " overlaps with historical staged record(s) or existing career mapping(s).");
+                }
+                if (!ready) {
+                    validationWarnings.add("[" + rec.getSourceExternalId() + "] " + String.join("; ", issues));
+                }
+            }
+
+            List<CareerExternalMapping> existingMappings = externalMappingRepository.findBySourceAndExternalId(rec.getSource(), rec.getSourceExternalId());
+
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", rec.getId());
+            item.put("source", rec.getSource());
+            item.put("sourceVersion", rec.getIngestionRun() != null ? rec.getIngestionRun().getSourceVersion() : null);
+            item.put("triggerType", rec.getIngestionRun() != null ? rec.getIngestionRun().getTriggerType() : null);
+            item.put("sourceExternalId", rec.getSourceExternalId());
+            item.put("proposedCareerId", rec.getProposedCareerId());
+            item.put("proposedTitle", rec.getProposedTitle());
+            item.put("proposedCategory", rec.getProposedCategory());
+            item.put("reviewedBy", rec.getReviewedBy());
+            item.put("reviewedAt", rec.getReviewedAt());
+            item.put("changeType", existsInCareers ? "UPDATE" : "NEW");
+            item.put("readyForPublication", ready);
+            item.put("validationIssues", issues);
+            item.put("hasPhase4Riasec", hasPhase4Riasec);
+            item.put("riasecComplete", riasecComplete);
+            item.put("riasecNormalized", riasecNormalized);
+            item.put("pendingSourceSkillsCount", pendingSkills);
+            item.put("hasOverlapWarning", hasOverlap);
+            item.put("existingCareerMappingsCount", existingMappings.size());
+            item.put("selected", isSelected);
+            recordPreviews.add(item);
+        }
+
+        Map<String, Object> preview = new LinkedHashMap<>();
+        preview.put("currentActiveVersion", currentVersion);
+        preview.put("proposedVersion", proposedVersion);
+        preview.put("currentActiveCareerCount", currentActiveCareers);
+        preview.put("projectedActiveCareerCount", currentActiveCareers + newCareers);
+        preview.put("approvedTotalCount", allApproved.size());
+        preview.put("approvedReadyCount", readyCount);
+        preview.put("approvedIncompleteCount", incompleteCount);
+        preview.put("pendingReviewCount", stagedRecordRepository.countByReviewStatus("PENDING_REVIEW"));
+        preview.put("rejectedCount", stagedRecordRepository.countByReviewStatus("REJECTED"));
+        preview.put("publishedCount", stagedRecordRepository.countByReviewStatus("PUBLISHED"));
+        preview.put("newCareersCount", newCareers);
+        preview.put("updatedCareersCount", updatedCareers);
+        preview.put("newRiasecProfilesCount", newRiasec);
+        preview.put("missingRiasecProfilesCount", missingRiasec);
+        preview.put("excludedSourceSkillsCount", excludedSourceSkills);
+        preview.put("validationWarnings", validationWarnings);
+        preview.put("approvedRecords", recordPreviews);
+        return preview;
+    }
+
     @Transactional
     public Map<String, Object> publishApprovedRecords(PublishStagedCareersRequest req, String adminId, String adminEmail, String clientIp) {
-        List<StagedCareerRecord> approvedRecords = stagedRecordRepository.findByReviewStatus("APPROVED");
+        List<StagedCareerRecord> approvedRecords;
+        if (req.getRecordIds() != null && !req.getRecordIds().isEmpty()) {
+            Set<String> requestedIds = new LinkedHashSet<>();
+            for (String rawId : req.getRecordIds()) {
+                if (rawId != null && !rawId.isBlank()) {
+                    requestedIds.add(rawId.trim());
+                }
+            }
+            if (requestedIds.isEmpty()) {
+                throw new BadRequestException("Provided recordIds list contains no valid staged record IDs.");
+            }
+            List<StagedCareerRecord> selected = stagedRecordRepository.findAllById(requestedIds);
+            if (selected.size() != requestedIds.size()) {
+                throw new BadRequestException("One or more requested staged record IDs do not exist.");
+            }
+            for (StagedCareerRecord r : selected) {
+                if (!"APPROVED".equalsIgnoreCase(r.getReviewStatus())) {
+                    throw new BadRequestException("Staged record [" + r.getId()
+                            + "] is not APPROVED (current status: " + r.getReviewStatus() + ").");
+                }
+            }
+            approvedRecords = selected;
+        } else {
+            approvedRecords = stagedRecordRepository.findByReviewStatus("APPROVED");
+        }
         if (approvedRecords.isEmpty()) {
             throw new BadRequestException("No approved staged records found to publish. Please review and approve staged records first.");
         }
@@ -168,6 +341,9 @@ public class CareerMarketPublishingService {
             createdSkillRequirements += skillCounts[0];
             preservedSkillRequirements += skillCounts[1];
 
+            // 2b. Phase 4 ICT Expansion: atomically publish linked APPROVED CareerRiasecProfile when present
+            publishPhase4RiasecProfileIfPresent(career, rec, adminId);
+
             // 3. Aliases
             if (rec.getStagedAliasesJson() != null && !rec.getStagedAliasesJson().isBlank()) {
                 try {
@@ -263,6 +439,78 @@ public class CareerMarketPublishingService {
                 newVersion.getVersion(), report.getIntegrityScore());
 
         return result;
+    }
+
+    private void publishPhase4RiasecProfileIfPresent(Career career, StagedCareerRecord rec, String adminId) {
+        if (rec.getDiffSummaryJson() == null || rec.getDiffSummaryJson().isBlank()) {
+            return;
+        }
+        JsonNode diff;
+        try {
+            diff = objectMapper.readTree(rec.getDiffSummaryJson());
+        } catch (Exception e) {
+            return;
+        }
+        if (!Phase4CandidateStagingService.BUNDLE_TYPE.equals(diff.path("bundleType").asText(""))) {
+            return;
+        }
+
+        JsonNode norm = diff.path("riasecNormalized0to100");
+        JsonNode raw = diff.path("riasecRaw1to7");
+        for (String d : List.of("R", "I", "A", "S", "E", "C")) {
+            if (!norm.has(d) || !norm.get(d).isNumber() || !raw.has(d) || !raw.get(d).isNumber()) {
+                throw new BadRequestException("Cannot publish Phase 4 candidate [" + rec.getSourceExternalId()
+                        + "]: missing RIASEC dimension " + d + " in staging metadata.");
+            }
+        }
+
+        List<CareerRiasecProfile> existing = careerRiasecProfileRepository.findByCareerIdOrderByRevisionNumberDesc(career.getId());
+        int nextRev = existing.isEmpty() ? 1 : existing.get(0).getRevisionNumber() + 1;
+        for (CareerRiasecProfile prev : existing) {
+            if (Boolean.TRUE.equals(prev.getIsCurrent())) {
+                prev.setIsCurrent(false);
+                if (prev.getReviewStatus() == OkbEnums.ReviewStatus.APPROVED) {
+                    prev.setReviewStatus(OkbEnums.ReviewStatus.SUPERSEDED);
+                }
+                careerRiasecProfileRepository.saveAndFlush(prev);
+            }
+        }
+
+        Map<String, Object> refs = new LinkedHashMap<>();
+        refs.put("provider", "ONET");
+        refs.put("sourceRelease", diff.path("sourceRelease").asText("31.1"));
+        refs.put("sourceExternalId", rec.getSourceExternalId());
+        refs.put("sourceScale", diff.path("sourceScaleRiasec").asText("ONET_1_7"));
+        refs.put("riasecRaw1to7", objectMapper.convertValue(raw, Map.class));
+        refs.put("riasecNormalized0to100", objectMapper.convertValue(norm, Map.class));
+        refs.put("bundleSha256", diff.path("bundleSha256").asText(""));
+        refs.put("stagedRecordId", rec.getId());
+
+        String refsJson;
+        try {
+            refsJson = objectMapper.writeValueAsString(refs);
+        } catch (Exception e) {
+            throw new BadRequestException("Failed to serialize RIASEC provenance refs for " + rec.getSourceExternalId());
+        }
+
+        careerRiasecProfileRepository.saveAndFlush(CareerRiasecProfile.builder()
+                .id("crp-" + UUID.randomUUID().toString().replace("-", "").substring(0, 16))
+                .career(career)
+                .revisionNumber(nextRev)
+                .isCurrent(true)
+                .rScore(BigDecimal.valueOf(norm.get("R").asDouble()))
+                .iScore(BigDecimal.valueOf(norm.get("I").asDouble()))
+                .aScore(BigDecimal.valueOf(norm.get("A").asDouble()))
+                .sScore(BigDecimal.valueOf(norm.get("S").asDouble()))
+                .eScore(BigDecimal.valueOf(norm.get("E").asDouble()))
+                .cScore(BigDecimal.valueOf(norm.get("C").asDouble()))
+                .derivationMethod(OkbEnums.RiasecDerivationMethod.DIRECT_SOURCE)
+                .sourceRiasecRefsJson(refsJson)
+                .curatorRationale("Approved from Phase 4 O*NET 31.1 staged candidate [" + rec.getSourceExternalId() + "].")
+                .reviewStatus(OkbEnums.ReviewStatus.APPROVED)
+                .approvedBy(adminId != null && !adminId.isBlank() ? adminId : "admin")
+                .approvedAt(LocalDateTime.now())
+                .build());
     }
 
     private String normalizeAndValidateConfidence(StagedCareerRecord rec) {

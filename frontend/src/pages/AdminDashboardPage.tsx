@@ -1,7 +1,14 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useAdminCenter } from '../features/admin/hooks/useAdminCenter';
-import { AdminShell, AdminWorkspaceKey, ADMIN_WORKSPACE_KEYS } from '../features/admin/components/AdminShell';
+import { AdminShell } from '../features/admin/components/AdminShell';
+import {
+  AdminWorkspaceKey,
+  DEFAULT_ADMIN_WORKSPACE,
+  getAdminWorkspacePath,
+  isAdminWorkspaceKey,
+  parseAdminWorkspaceFromLocation,
+} from '../features/admin/routing';
 import { Loader2, ShieldAlert } from 'lucide-react';
 
 const AdminOverviewWorkspace = lazy(() =>
@@ -16,6 +23,9 @@ const SkillWorkspace = lazy(() =>
 const AssessmentWorkspace = lazy(() =>
   import('../features/admin/workspaces/AssessmentWorkspace').then(m => ({ default: m.AssessmentWorkspace }))
 );
+const AdminEvidenceQueueWorkspace = lazy(() =>
+  import('../features/assessment-v2/AdminEvidenceQueueWorkspace').then(m => ({ default: m.AdminEvidenceQueueWorkspace }))
+);
 const LearningResourcesWorkspace = lazy(() =>
   import('../features/admin/workspaces/LearningResourcesWorkspace').then(m => ({ default: m.LearningResourcesWorkspace }))
 );
@@ -25,8 +35,8 @@ const UserDirectoryWorkspace = lazy(() =>
 const SupportQueueWorkspace = lazy(() =>
   import('../features/admin/workspaces/SupportQueueWorkspace').then(m => ({ default: m.SupportQueueWorkspace }))
 );
-const MatchingConfigWorkspace = lazy(() =>
-  import('../features/admin/workspaces/MatchingConfigWorkspace').then(m => ({ default: m.MatchingConfigWorkspace }))
+const AdminGuidanceConfigWorkspace = lazy(() =>
+  import('../features/admin/workspaces/AdminGuidanceConfigWorkspace').then(m => ({ default: m.AdminGuidanceConfigWorkspace }))
 );
 const DatasetIntegrityWorkspace = lazy(() =>
   import('../features/admin/workspaces/DatasetIntegrityWorkspace').then(m => ({ default: m.DatasetIntegrityWorkspace }))
@@ -48,12 +58,9 @@ const ProductAnalyticsWorkspace = lazy(() =>
 );
 
 function readWorkspaceFromUrl(): AdminWorkspaceKey {
-  if (typeof window === 'undefined') return 'overview';
-  const param = new URLSearchParams(window.location.search).get('workspace');
-  if (param && ADMIN_WORKSPACE_KEYS.includes(param as AdminWorkspaceKey)) {
-    return param as AdminWorkspaceKey;
-  }
-  return 'overview';
+  if (typeof window === 'undefined') return DEFAULT_ADMIN_WORKSPACE;
+  const parsed = parseAdminWorkspaceFromLocation(window.location.pathname, window.location.search);
+  return parsed ? parsed.workspace : DEFAULT_ADMIN_WORKSPACE;
 }
 
 const WorkspaceFallback: React.FC = () => (
@@ -68,17 +75,43 @@ export const AdminDashboardPage: React.FC = () => {
   const adminCenter = useAdminCenter();
   const [activeWorkspace, setActiveWorkspace] = useState<AdminWorkspaceKey>(() => readWorkspaceFromUrl());
 
+  // Normalize /admin, legacy ?workspace=..., or unknown /admin/* URLs to canonical /admin/<workspace>
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const parsed = parseAdminWorkspaceFromLocation(window.location.pathname, window.location.search);
+    if (parsed && parsed.shouldReplace) {
+      window.history.replaceState(
+        { page: 'admin', workspace: parsed.workspace },
+        '',
+        parsed.canonicalPath
+      );
+      setActiveWorkspace(parsed.workspace);
+    }
+  }, []);
+
   const handleSelectWorkspace = (ws: AdminWorkspaceKey) => {
+    if (!isAdminWorkspaceKey(ws)) return;
     setActiveWorkspace(ws);
     if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      url.searchParams.set('workspace', ws);
-      window.history.replaceState({}, '', url.pathname + url.search);
+      const targetPath = getAdminWorkspacePath(ws);
+      if (window.location.pathname !== targetPath || window.location.search) {
+        window.history.pushState({ page: 'admin', workspace: ws }, '', targetPath);
+      }
     }
   };
 
   useEffect(() => {
-    const onPopState = () => setActiveWorkspace(readWorkspaceFromUrl());
+    const onPopState = (event: PopStateEvent) => {
+      const parsed = parseAdminWorkspaceFromLocation(window.location.pathname, window.location.search);
+      if (parsed) {
+        setActiveWorkspace(parsed.workspace);
+        return;
+      }
+      const stateWs = event.state?.workspace;
+      if (isAdminWorkspaceKey(stateWs)) {
+        setActiveWorkspace(stateWs);
+      }
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
@@ -123,9 +156,12 @@ export const AdminDashboardPage: React.FC = () => {
           />
         )}
         {activeWorkspace === 'analytics' && <ProductAnalyticsWorkspace adminCenter={adminCenter} />}
-        {activeWorkspace === 'matching' && <MatchingConfigWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'guidance-config' && <AdminGuidanceConfigWorkspace />}
         {activeWorkspace === 'ai' && <AiControlWorkspace adminCenter={adminCenter} />}
-        {activeWorkspace === 'assessment' && <AssessmentWorkspace adminCenter={adminCenter} />}
+        {activeWorkspace === 'assessment' && (
+          <AssessmentWorkspace onNavigate={(ws) => handleSelectWorkspace(ws as AdminWorkspaceKey)} />
+        )}
+        {activeWorkspace === 'evidence' && <AdminEvidenceQueueWorkspace />}
         {activeWorkspace === 'resources' && <LearningResourcesWorkspace adminCenter={adminCenter} />}
         {activeWorkspace === 'users' && <UserDirectoryWorkspace adminCenter={adminCenter} />}
         {activeWorkspace === 'support' && <SupportQueueWorkspace adminCenter={adminCenter} />}

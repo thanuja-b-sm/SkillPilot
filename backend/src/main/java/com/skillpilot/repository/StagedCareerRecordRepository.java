@@ -16,5 +16,12 @@ public interface StagedCareerRecordRepository extends JpaRepository<StagedCareer
     List<StagedCareerRecord> findByReviewStatus(String reviewStatus);
     long countByReviewStatus(String reviewStatus);
     Optional<StagedCareerRecord> findBySourceAndSourceExternalId(String source, String sourceExternalId);
+    boolean existsBySourceAndSourceExternalId(String source, String sourceExternalId);
+    boolean existsBySourceAndSourceExternalIdAndIngestionRun_SourceVersionAndIngestionRun_TriggerType(
+            String source, String sourceExternalId, String sourceVersion, String triggerType);
+    Optional<StagedCareerRecord> findBySourceAndSourceExternalIdAndIngestionRun_SourceVersionAndIngestionRun_TriggerType(
+            String source, String sourceExternalId, String sourceVersion, String triggerType);
+    List<StagedCareerRecord> findBySourceAndSourceExternalIdAndIngestionRun_TriggerTypeNot(
+            String source, String sourceExternalId, String excludedTriggerType);
     List<StagedCareerRecord> findByReviewStatusAndConfidence(String reviewStatus, String confidence);
 }

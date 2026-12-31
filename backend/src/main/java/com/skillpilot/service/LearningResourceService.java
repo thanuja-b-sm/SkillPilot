@@ -35,6 +35,8 @@ public class LearningResourceService {
     private final UserRepository userRepository;
     private final LearningResourceResolver resolver;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LearningResourceHttpVerifier httpVerifier;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.skillpilot.service.analytics.ProductAnalyticsService analyticsService;
 
     private static final Set<String> TRACKING_PARAMS = Set.of(
@@ -123,12 +125,44 @@ public class LearningResourceService {
     }
 
     /**
+     * Validates that the caller owns the task AND, when skillId is provided,
+     * that skillId matches the task's actual milestone canonical skill.
+     */
+    @Transactional(readOnly = true)
+    public void validateTaskSkillConsistency(String userId, String taskId, String skillId) {
+        RoadmapTask task = taskRepository.findById(taskId)
+                .orElseThrow(() -> new ResourceNotFoundException("RoadmapTask", "id", taskId));
+        if (userId != null && task.getMilestone() != null
+                && task.getMilestone().getPhase() != null
+                && task.getMilestone().getPhase().getRoadmap() != null
+                && task.getMilestone().getPhase().getRoadmap().getUser() != null
+                && !userId.equals(task.getMilestone().getPhase().getRoadmap().getUser().getId())) {
+            throw new com.skillpilot.exception.ForbiddenException("You are not authorized to access resources for this task.");
+        }
+        if (skillId != null && !skillId.isBlank()) {
+            Skill actualSkill = task.getMilestone() != null ? task.getMilestone().getSkill() : null;
+            if (actualSkill == null || !actualSkill.getId().equalsIgnoreCase(skillId.trim())) {
+                throw new BadRequestException("Supplied skillId does not match the skill associated with this roadmap task.");
+            }
+        }
+    }
+
+    /**
      * Retrieves ranked learning resources for a specific roadmap task.
      */
     @Transactional(readOnly = true)
     public List<LearningResourceResponse> getResourcesForTask(String userId, String taskId) {
         RoadmapTask task = taskRepository.findById(taskId)
                 .orElseThrow(() -> new ResourceNotFoundException("RoadmapTask", "id", taskId));
+
+        // Enforce task ownership when roadmap hierarchy is present
+        if (userId != null && task.getMilestone() != null
+                && task.getMilestone().getPhase() != null
+                && task.getMilestone().getPhase().getRoadmap() != null
+                && task.getMilestone().getPhase().getRoadmap().getUser() != null
+                && !userId.equals(task.getMilestone().getPhase().getRoadmap().getUser().getId())) {
+            throw new com.skillpilot.exception.ForbiddenException("You are not authorized to access resources for this task.");
+        }
 
         RoadmapMilestone milestone = task.getMilestone();
         Skill skill = milestone != null ? milestone.getSkill() : null;
@@ -177,11 +211,15 @@ public class LearningResourceService {
         try {
             interactionType = LearningResourceInteractionType.valueOf(req.getInteractionType().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new BadRequestException("Invalid interactionType. Must be OPENED or SAVED.");
+            throw new BadRequestException("Invalid interactionType. Must be OPENED, SAVED, HELPFUL, or NOT_HELPFUL.");
         }
 
         LearningResourceFeedback feedback = null;
-        if (req.getFeedback() != null && !req.getFeedback().isBlank()) {
+        if (interactionType == LearningResourceInteractionType.HELPFUL) {
+            feedback = LearningResourceFeedback.HELPFUL;
+        } else if (interactionType == LearningResourceInteractionType.NOT_HELPFUL) {
+            feedback = LearningResourceFeedback.NOT_HELPFUL;
+        } else if (req.getFeedback() != null && !req.getFeedback().isBlank()) {
             try {
                 feedback = LearningResourceFeedback.valueOf(req.getFeedback().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
@@ -233,7 +271,7 @@ public class LearningResourceService {
             } catch (Exception ignored) {}
         }
 
-        // Return refreshed resource DTO
+        // Return refreshed resource DTO (feedback actions do NOT mark isOpened=true)
         LearningResourceResponse res = toBaseResponse(resource);
         res.setIsSaved(interactionType == LearningResourceInteractionType.SAVED);
         res.setIsOpened(interactionType == LearningResourceInteractionType.OPENED);
@@ -354,6 +392,9 @@ public class LearningResourceService {
 
         String id = req.getId() != null && !req.getId().isBlank() ? req.getId() : UUID.randomUUID().toString();
 
+        String source = req.getSource() != null && !req.getSource().isBlank() ? req.getSource() : "CURATED";
+        String authority = "OFFICIAL_DOCS".equalsIgnoreCase(source) ? "OFFICIAL_DOCUMENTATION" : "CURATED_REFERENCE";
+
         LearningResource resource = LearningResource.builder()
                 .id(id)
                 .title(req.getTitle().trim())
@@ -366,9 +407,12 @@ public class LearningResourceService {
                 .estimatedMinutes(req.getEstimatedMinutes())
                 .accessType(access)
                 .isFree(isFree)
-                .source(req.getSource() != null && !req.getSource().isBlank() ? req.getSource() : "CURATED")
+                .source(source)
+                .sourceAuthority(authority)
                 .status(status)
-                .lastVerifiedAt(LocalDateTime.now())
+                .verificationStatus("UNVERIFIED")
+                .verificationMethod("NONE")
+                .lastVerifiedAt(null)
                 .build();
 
         resourceRepository.save(resource);
@@ -493,10 +537,30 @@ public class LearningResourceService {
     public LearningResourceResponse verifyResource(String id) {
         LearningResource resource = resourceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("LearningResource", "id", id));
-        // Check syntax
+        // Validate syntax first
         normalizeUrl(resource.getUrl());
-        resource.setLastVerifiedAt(LocalDateTime.now());
-        resource.setStatus(LearningResourceStatus.ACTIVE);
+
+        if (httpVerifier == null) {
+            resource.setVerificationStatus("MANUAL_REVIEW_REQUIRED");
+            resource.setVerificationMethod("NONE");
+            resource.setLastVerificationAttemptAt(LocalDateTime.now());
+            resource.setVerificationFailureReason("HTTP verifier unavailable in current runtime.");
+            resourceRepository.save(resource);
+            return toBaseResponse(resource);
+        }
+
+        LearningResourceHttpVerifier.VerificationResult vr = httpVerifier.verify(resource.getId(), resource.getUrl());
+        resource.setVerificationStatus(vr.getStatus());
+        resource.setVerificationMethod(vr.getMethod());
+        resource.setLastVerificationAttemptAt(vr.getAttemptedAt());
+        resource.setLastHttpStatus(vr.getHttpStatus());
+        resource.setFinalCanonicalUrl(vr.getFinalCanonicalUrl());
+        resource.setVerificationFailureReason(vr.getFailureReason());
+        resource.setVerifierVersion(vr.getVerifierVersion());
+        // Only record lastVerifiedAt when an actual HTTP verification succeeded
+        if ("VERIFIED".equals(vr.getStatus())) {
+            resource.setLastVerifiedAt(vr.getAttemptedAt());
+        }
         resourceRepository.save(resource);
         return toBaseResponse(resource);
     }
@@ -522,13 +586,25 @@ public class LearningResourceService {
             }
         }
 
+        Map<String, LearningResourceInteractionType> feedbackMap = new HashMap<>();
+        for (UserResourceInteraction ui : interactions) {
+            if (resourceIds.contains(ui.getResource().getId())) {
+                if (ui.getInteractionType() == LearningResourceInteractionType.HELPFUL
+                        || ui.getInteractionType() == LearningResourceInteractionType.NOT_HELPFUL) {
+                    feedbackMap.put(ui.getResource().getId(), ui.getInteractionType());
+                }
+            }
+        }
+
         for (LearningResourceResponse res : responses) {
             UserResourceInteraction saved = savedMap.get(res.getId());
             UserResourceInteraction opened = openedMap.get(res.getId());
 
             res.setIsSaved(saved != null);
             res.setIsOpened(opened != null);
-            if (saved != null && saved.getFeedback() != null) {
+            if (feedbackMap.containsKey(res.getId())) {
+                res.setUserFeedback(feedbackMap.get(res.getId()).name());
+            } else if (saved != null && saved.getFeedback() != null) {
                 res.setUserFeedback(saved.getFeedback().name());
             } else if (opened != null && opened.getFeedback() != null) {
                 res.setUserFeedback(opened.getFeedback().name());
@@ -556,6 +632,14 @@ public class LearningResourceService {
                 .source(r.getSource())
                 .status(r.getStatus().name())
                 .lastVerifiedAt(r.getLastVerifiedAt())
+                .verificationStatus(r.getVerificationStatus() != null ? r.getVerificationStatus() : "UNVERIFIED")
+                .verificationMethod(r.getVerificationMethod() != null ? r.getVerificationMethod() : "NONE")
+                .lastVerificationAttemptAt(r.getLastVerificationAttemptAt())
+                .lastHttpStatus(r.getLastHttpStatus())
+                .finalCanonicalUrl(r.getFinalCanonicalUrl())
+                .verificationFailureReason(r.getVerificationFailureReason())
+                .verifierVersion(r.getVerifierVersion())
+                .sourceAuthority(r.getSourceAuthority() != null ? r.getSourceAuthority() : "CURATED_REFERENCE")
                 .mappedSkillIds(skillIds)
                 .isSaved(false)
                 .isOpened(false)

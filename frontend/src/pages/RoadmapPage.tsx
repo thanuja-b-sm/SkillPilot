@@ -80,6 +80,10 @@ export const RoadmapPage: React.FC = () => {
   // Generation & preferences config
   const [selectedDuration, setSelectedDuration] = useState<3 | 6 | 12>(6);
   const [selectedWeeklyHours, setSelectedWeeklyHours] = useState<number>(8);
+  const [selectedDesiredLevel, setSelectedDesiredLevel] = useState<'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'VERY_ADVANCED'>('INTERMEDIATE');
+  const [personalInstructions, setPersonalInstructions] = useState<string>('');
+  const [configuredBufferRatio, setConfiguredBufferRatio] = useState<number>(0.85);
+  const [bufferConfigLoaded, setBufferConfigLoaded] = useState<boolean>(false);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
 
   // UI view state
@@ -93,6 +97,33 @@ export const RoadmapPage: React.FC = () => {
   const [taskDeferModal, setTaskDeferModal] = useState<{ taskId: string; taskTitle: string; currentWeek: number; deferWeeks: number; reason: string } | null>(null);
   const [moveWeekInput, setMoveWeekInput] = useState<number>(1);
   const [activeResourceModal, setActiveResourceModal] = useState<{ taskId: string; taskTitle: string } | null>(null);
+  const [isHistoryOpen, setIsHistoryOpen] = useState<boolean>(false);
+  const [roadmapHistory, setRoadmapHistory] = useState<CareerRoadmap[]>([]);
+  const [isLoadingHistory, setIsLoadingHistory] = useState<boolean>(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isHistoryOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsHistoryOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isHistoryOpen]);
+
+  const openHistoryModal = async () => {
+    setIsHistoryOpen(true);
+    setIsLoadingHistory(true);
+    setHistoryError(null);
+    try {
+      const data = await roadmapApi.getHistory();
+      setRoadmapHistory(data || []);
+    } catch (err) {
+      setHistoryError(err instanceof Error ? err.message : 'Could not load roadmap history.');
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  };
 
   // Load authoritative roadmap from backend API
   const fetchRoadmap = useCallback(async () => {
@@ -131,8 +162,30 @@ export const RoadmapPage: React.FC = () => {
     fetchRoadmap();
   }, [fetchRoadmap]);
 
+  // Load server-configured default capacity buffer ratio for accurate pre-generation previews
+  useEffect(() => {
+    if (userRole === 'guest') return;
+    let active = true;
+    roadmapApi.getConfig()
+      .then(cfg => {
+        if (active && typeof cfg?.capacityBufferRatio === 'number') {
+          setConfiguredBufferRatio(cfg.capacityBufferRatio);
+          setBufferConfigLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (active) setBufferConfigLoaded(false);
+      });
+    return () => { active = false; };
+  }, [userRole]);
+
   // Generate roadmap action
-  const handleGenerate = async (duration: number, weeklyHours: number) => {
+  const handleGenerate = async (
+    duration: number,
+    weeklyHours: number,
+    desiredLevel?: string,
+    instructions?: string
+  ) => {
     if (!selectedTargetCareer) {
       showToast('Please select your target career first.', 'warning');
       navigateTo('target');
@@ -141,11 +194,16 @@ export const RoadmapPage: React.FC = () => {
 
     setIsGenerating(true);
     try {
-      const generated = await roadmapApi.generate(duration, weeklyHours);
+      const generated = await roadmapApi.generate(
+        duration,
+        weeklyHours,
+        undefined,
+        desiredLevel || selectedDesiredLevel,
+        instructions !== undefined ? instructions : personalInstructions
+      );
       setRoadmap(generated);
       setIsRegenModalOpen(false);
-      showToast(`${duration}-month roadmap created successfully!`, 'success');
-      // Expand first phase
+      showToast(`${duration}-month personalized roadmap created!`, 'success');
       if (generated.phases && generated.phases.length > 0) {
         setExpandedPhases({ [generated.phases[0].id]: true });
       }
@@ -505,9 +563,12 @@ export const RoadmapPage: React.FC = () => {
 
   // Empty state: Target selected, but no roadmap generated yet
   if (!roadmap) {
+    const roundHalfUp1 = (val: number) => Math.floor(val * 10 + 0.5 + 1e-9) / 10;
     const availableWeeks = selectedDuration == 3 ? 12 : (selectedDuration == 6 ? 24 : 52);
     const totalAvailHours = availableWeeks * selectedWeeklyHours;
-    const plannedBufferHours = Math.floor(totalAvailHours * 0.85);
+    const plannedBufferHours = roundHalfUp1(totalAvailHours * configuredBufferRatio);
+    const plannedPct = Math.round(configuredBufferRatio * 100);
+    const bufferPct = Math.round((1 - configuredBufferRatio) * 100);
 
     return (
       <div className="max-w-3xl mx-auto my-12 p-8 md:p-12 bg-white rounded-3xl border border-slate-200 shadow-sm space-y-8">
@@ -588,7 +649,25 @@ export const RoadmapPage: React.FC = () => {
             <div className="text-xs text-blue-900 leading-relaxed">
               <span className="font-bold">Capacity Model: </span>
               {availableWeeks} weeks × {selectedWeeklyHours} hrs/week = <span className="font-bold">{totalAvailHours} total hours</span>. 
-              SkillPilot schedules <span className="font-bold">{plannedBufferHours} hours</span> (85% capacity), reserving a 15% realistic buffer for review, catch-up, and life interruptions.
+              SkillPilot schedules <span className="font-bold">{plannedBufferHours.toFixed(1)} hours</span> ({plannedPct}% capacity), reserving a {bufferPct}% realistic buffer for review, catch-up, and life interruptions{!bufferConfigLoaded ? ' (using default fallback)' : ''}.
+              <p className="mt-1.5 text-[11px] text-blue-800">
+                This generates a proposed learning plan, not a guarantee of career readiness. Updating your skill readiness requires submitting evidence in Your Skills.
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                <label htmlFor="custom-weekly-hours" className="font-semibold text-blue-900">Custom hrs/wk (2–60):</label>
+                <input
+                  id="custom-weekly-hours"
+                  type="number"
+                  min={2}
+                  max={60}
+                  value={selectedWeeklyHours}
+                  onChange={e => {
+                    const v = Number(e.target.value);
+                    if (!Number.isNaN(v)) setSelectedWeeklyHours(Math.max(2, Math.min(60, Math.round(v))));
+                  }}
+                  className="w-20 px-2 py-1 rounded-lg border border-blue-300 bg-white text-slate-900 font-bold text-xs"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -618,14 +697,17 @@ export const RoadmapPage: React.FC = () => {
   const isAllCompleted = roadmap.progressPercentage === 100;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
+    <div className="max-w-6xl mx-auto px-4 py-8 space-y-8 overflow-x-hidden">
       {/* STALE ROADMAP WARNING BANNER */}
       {roadmap.isStale && (
         <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
           <div className="flex items-start gap-3">
             <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold text-sm text-amber-900">Your profile or target changed since this plan was created</p>
+              <p className="font-bold text-sm text-amber-900">
+                Your profile or target changed since this plan was created
+                {roadmap.staleReasonCode ? ` (${roadmap.staleReasonCode.replace(/_/g, ' ')})` : ''}
+              </p>
               <p className="text-xs text-amber-800 mt-0.5">
                 {roadmap.staleReason || "Your skill evidence or target career changed. This roadmap may not reflect your current priorities."}
               </p>
@@ -645,6 +727,32 @@ export const RoadmapPage: React.FC = () => {
               Regenerate Plan
             </button>
           </div>
+        </div>
+      )}
+
+      {/* PROVISIONAL EFFORT & LINEAGE NOTICE */}
+      {(roadmap.hasProvisionalMetadata || roadmap.versionNumber || roadmap.sourceEvaluationId) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-600">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-semibold text-slate-700">
+              Version {roadmap.versionNumber || 1}
+            </span>
+            {roadmap.sourceEvaluationId && (
+              <span>
+                Based on Phase 4 evaluation <code className="text-slate-800">{roadmap.sourceEvaluationId.slice(0, 8)}</code>
+                {roadmap.sourceConfigVersion ? ` (${roadmap.sourceConfigVersion})` : ''}
+              </span>
+            )}
+            <span>
+              Capacity buffer: {Math.round((1 - (roadmap.capacityBufferRatio ?? 0.85)) * 100)}%
+            </span>
+          </div>
+          {roadmap.hasProvisionalMetadata && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
+              <Info className="w-3 h-3" />
+              {roadmap.provisionalSkillCount} skill(s) use provisional effort estimates
+            </span>
+          )}
         </div>
       )}
 
@@ -736,7 +844,7 @@ export const RoadmapPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 print:hidden">
             <button
               onClick={triggerRoadmapAiExplanation}
               className="inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer"
@@ -759,12 +867,79 @@ export const RoadmapPage: React.FC = () => {
               <RefreshCw className="w-3.5 h-3.5" /> Regenerate Plan
             </button>
             <button
+              onClick={openHistoryModal}
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 transition cursor-pointer"
+              title="View previous roadmap versions"
+            >
+              <Calendar className="w-3.5 h-3.5" /> History
+            </button>
+            <button
+              onClick={() => window.print()}
+              data-testid="print-roadmap-btn"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 transition cursor-pointer"
+              title="Print a clean summary of this roadmap"
+            >
+              Print Summary
+            </button>
+            <button
               onClick={() => navigateTo('gap-analysis')}
               className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs rounded-xl border border-blue-200 transition cursor-pointer"
             >
               <Target className="w-3.5 h-3.5" /> View Skill Gaps
             </button>
           </div>
+        </div>
+        {(roadmap.desiredLevel || roadmap.feasibilityStatus || roadmap.planningRationale) && (
+          <div
+            data-testid="roadmap-personalization-summary"
+            className="p-4 bg-blue-50/60 border border-blue-200 rounded-2xl space-y-2 text-xs text-slate-700"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              {roadmap.startingLevel && (
+                <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 font-semibold text-slate-700">
+                  Start: {roadmap.startingLevel.replace('_', ' ')}
+                </span>
+              )}
+              {roadmap.desiredLevel && (
+                <span className="px-2.5 py-1 rounded-full bg-blue-600 font-bold text-white">
+                  Goal: {roadmap.desiredLevel.replace('_', ' ')}
+                </span>
+              )}
+              {roadmap.feasibilityStatus && (
+                <span
+                  data-testid="roadmap-feasibility-badge"
+                  className={`px-2.5 py-1 rounded-full font-bold border ${
+                    roadmap.feasibilityStatus === 'REALISTIC'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : roadmap.feasibilityStatus === 'STRETCHED'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-rose-50 text-rose-700 border-rose-200'
+                  }`}
+                >
+                  Feasibility: {roadmap.feasibilityStatus.replace('_', ' ')}
+                </span>
+              )}
+              {roadmap.estimatedRequiredHours != null && (
+                <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 font-semibold text-slate-600">
+                  Est. required: {roadmap.estimatedRequiredHours} hrs
+                </span>
+              )}
+              {roadmap.preferenceSignals && roadmap.preferenceSignals.length > 0 && (
+                <span className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-200 font-semibold text-indigo-700">
+                  Preferences: {roadmap.preferenceSignals.join(', ')}
+                </span>
+              )}
+            </div>
+            {roadmap.planningRationale && (
+              <p className="text-[11px] leading-relaxed text-slate-600">{roadmap.planningRationale}</p>
+            )}
+          </div>
+        )}
+        <div className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-600 flex items-start gap-2">
+          <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+          <span>
+            <strong className="text-slate-800">Progress vs. Evidence:</strong> Checking off tasks tracks your study progress. It does not automatically change your verified skill proficiency or readiness score—update skill evidence explicitly in <button onClick={() => navigateTo('skills')} className="text-blue-600 font-semibold hover:underline">Your Skills</button>.
+          </span>
         </div>
 
         {/* Hero KPI Metrics */}
@@ -998,6 +1173,16 @@ export const RoadmapPage: React.FC = () => {
                     <p className="text-xs text-slate-600 leading-relaxed">
                       {task.description}
                     </p>
+                    {task.learningOutcome && (
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        <strong className="text-slate-700">Learning outcome:</strong> {task.learningOutcome}
+                      </p>
+                    )}
+                    {task.effortProvenance === 'PROVISIONAL_FALLBACK' && (
+                      <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                        Provisional effort estimate
+                      </span>
+                    )}
                     {task.note && (
                       <div className="mt-2 text-xs bg-amber-50 text-amber-900 p-2 rounded-lg border border-amber-200 flex items-start gap-2">
                         <Edit3 className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
@@ -1141,6 +1326,16 @@ export const RoadmapPage: React.FC = () => {
                     <p className="text-xs text-slate-600 leading-relaxed">
                       {task.description}
                     </p>
+                    {task.learningOutcome && (
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        <strong className="text-slate-700">Learning outcome:</strong> {task.learningOutcome}
+                      </p>
+                    )}
+                    {task.effortProvenance === 'PROVISIONAL_FALLBACK' && (
+                      <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                        Provisional effort estimate
+                      </span>
+                    )}
                     {task.note && (
                       <div className="mt-2 text-xs bg-amber-50 text-amber-900 p-2 rounded-lg border border-amber-200 flex items-start gap-2">
                         <Edit3 className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
@@ -1422,11 +1617,26 @@ export const RoadmapPage: React.FC = () => {
               <p className="text-xs text-slate-600 leading-relaxed">
                 To keep your plan realistic at {roadmap.weeklyHours} hours/week without burnout, lower-priority skills are scheduled for your next development cycle after completing this roadmap:
               </p>
-              <div className="flex flex-wrap gap-2 pt-2">
+              <div className="space-y-2 pt-2">
                 {roadmap.deferredGaps.map(g => (
-                  <span key={g.skillId} className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700">
-                    {g.skillName} (Target Level {g.requiredLevel})
-                  </span>
+                  <div key={g.skillId} className="p-3 bg-white border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-bold text-slate-800">
+                        {g.skillName} (Target Level {g.requiredLevel})
+                      </span>
+                      <span className="ml-2 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                        Not yet scheduled · {g.priority}
+                      </span>
+                      {g.reason && (
+                        <p className="text-[11px] text-slate-500 mt-0.5">{g.reason}</p>
+                      )}
+                    </div>
+                    {g.estimatedHours != null && (
+                      <span className="text-[11px] font-semibold text-slate-600 shrink-0">
+                        ~{g.estimatedHours} hrs needed
+                      </span>
+                    )}
+                  </div>
                 ))}
               </div>
             </div>
@@ -1434,17 +1644,95 @@ export const RoadmapPage: React.FC = () => {
         </div>
       )}
 
+      {/* ROADMAP VERSION HISTORY MODAL */}
+      {isHistoryOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="roadmap-history-title"
+          onKeyDown={e => { if (e.key === 'Escape') setIsHistoryOpen(false); }}
+        >
+          <div className="bg-white rounded-3xl max-w-xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-xl border border-slate-200">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+              <div>
+                <h3 id="roadmap-history-title" className="text-lg font-extrabold text-slate-900">
+                  Roadmap Version History
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Archived and current learning plans are preserved with their progress.
+                </p>
+              </div>
+              <button
+                onClick={() => setIsHistoryOpen(false)}
+                className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+                aria-label="Close version history"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto space-y-3 flex-1">
+              {isLoadingHistory ? (
+                <div className="py-10 text-center space-y-2">
+                  <Loader2 className="w-6 h-6 animate-spin text-blue-600 mx-auto" />
+                  <p className="text-xs text-slate-500">Loading roadmap history…</p>
+                </div>
+              ) : historyError ? (
+                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
+                  {historyError}
+                </div>
+              ) : roadmapHistory.length === 0 ? (
+                <p className="py-8 text-center text-xs text-slate-500">No roadmap versions recorded yet.</p>
+              ) : (
+                roadmapHistory.map(item => (
+                  <div
+                    key={item.id || `${item.careerId}-${item.versionNumber}`}
+                    className={`p-4 rounded-2xl border space-y-1.5 ${
+                      item.status === 'ACTIVE'
+                        ? 'bg-blue-50/50 border-blue-200'
+                        : 'bg-slate-50/70 border-slate-200'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-slate-900">
+                        v{item.versionNumber || 1} — {item.careerTitle}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                        item.status === 'ACTIVE'
+                          ? 'bg-blue-100 text-blue-800 border-blue-200'
+                          : 'bg-slate-200/70 text-slate-700 border-slate-300'
+                      }`}>
+                        {item.status || 'ARCHIVED'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      {item.durationMonths} mo · {item.weeklyHours} hrs/wk · {item.completedTasksCount ?? 0}/{item.totalTasksCount ?? 0} tasks done ({item.progressPercentage ?? 0}%)
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                      {item.startDate && <span>Started: {item.startDate}</span>}
+                      {item.supersedesRoadmapId && <span>Supersedes: {item.supersedesRoadmapId.slice(0, 8)}</span>}
+                      {item.sourceEvaluationId && <span>Eval: {item.sourceEvaluationId.slice(0, 8)}</span>}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* REGENERATION MODAL */}
       {isRegenModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 md:p-8 space-y-6 shadow-xl border border-slate-200">
+        <div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4 print:hidden">
+          <div className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 md:p-8 space-y-5 shadow-xl border border-slate-200">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-xl font-bold text-slate-950">Regenerate Roadmap</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Recalculate plan from current skill evidence</p>
+                <p className="text-xs text-slate-500 mt-0.5">Personalize duration, capacity, target proficiency, and study preferences</p>
               </div>
-              <button 
+              <button
                 onClick={() => setIsRegenModalOpen(false)}
+                aria-label="Close regenerate modal"
                 className="p-2 text-slate-400 hover:text-slate-600 rounded-full"
               >
                 <X className="w-5 h-5" />
@@ -1454,16 +1742,50 @@ export const RoadmapPage: React.FC = () => {
             <div className="space-y-4">
               <div className="space-y-2">
                 <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
-                  Roadmap Duration
+                  1. Desired Proficiency Level
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {[
+                    { id: 'BEGINNER' as const, label: 'Beginner', desc: 'Build foundational understanding and guided introductory practice.' },
+                    { id: 'INTERMEDIATE' as const, label: 'Intermediate', desc: 'Develop independent working knowledge and meaningful projects.' },
+                    { id: 'ADVANCED' as const, label: 'Advanced', desc: 'Handle complex problems and substantial integrated projects.' },
+                    { id: 'VERY_ADVANCED' as const, label: 'Very Advanced', desc: 'Deep specialization, complex systems, and advanced problem-solving.' }
+                  ].map(lvl => (
+                    <button
+                      key={lvl.id}
+                      type="button"
+                      data-testid={`regen-level-${lvl.id}`}
+                      onClick={() => setSelectedDesiredLevel(lvl.id)}
+                      className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                        selectedDesiredLevel === lvl.id
+                          ? 'border-blue-600 bg-blue-50 text-blue-900'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{lvl.label}</div>
+                      <div className="text-[11px] opacity-80 mt-0.5 leading-snug">{lvl.desc}</div>
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[10px] text-slate-500">
+                  Selecting a target level sets your learning goal; it does not certify or alter your verified skill evidence.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+                  2. Roadmap Duration
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {[3, 6, 12].map(m => (
                     <button
                       key={m}
+                      type="button"
+                      data-testid={`regen-duration-${m}`}
                       onClick={() => setSelectedDuration(m as 3 | 6 | 12)}
-                      className={`p-3 rounded-xl border text-center font-bold text-xs transition ${
-                        selectedDuration === m 
-                          ? 'border-blue-600 bg-blue-50 text-blue-700' 
+                      className={`p-3 rounded-xl border text-center font-bold text-xs transition cursor-pointer ${
+                        selectedDuration === m
+                          ? 'border-blue-600 bg-blue-50 text-blue-700'
                           : 'border-slate-200 bg-white text-slate-700'
                       }`}
                     >
@@ -1475,23 +1797,75 @@ export const RoadmapPage: React.FC = () => {
 
               <div className="space-y-2">
                 <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
-                  Weekly Learning Capacity
+                  3. Weekly Learning Capacity
                 </label>
-                <div className="grid grid-cols-4 gap-2">
-                  {[4, 8, 15, 25].map(h => (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[
+                    { h: 4, label: 'Light', range: '3–5 hrs/wk' },
+                    { h: 8, label: 'Steady', range: '5–10 hrs/wk' },
+                    { h: 15, label: 'Intensive', range: '10–20 hrs/wk' },
+                    { h: 25, label: 'Full Focus', range: '20+ hrs/wk' }
+                  ].map(opt => (
                     <button
-                      key={h}
-                      onClick={() => setSelectedWeeklyHours(h)}
-                      className={`p-2.5 rounded-xl border text-center font-bold text-xs transition ${
-                        selectedWeeklyHours === h 
-                          ? 'border-blue-600 bg-blue-50 text-blue-700' 
+                      key={opt.h}
+                      type="button"
+                      data-testid={`regen-hours-${opt.h}`}
+                      onClick={() => setSelectedWeeklyHours(opt.h)}
+                      className={`p-2.5 rounded-xl border text-center text-xs transition cursor-pointer ${
+                        selectedWeeklyHours === opt.h
+                          ? 'border-blue-600 bg-blue-50 text-blue-700 font-bold'
                           : 'border-slate-200 bg-white text-slate-700'
                       }`}
                     >
-                      {h} hrs/wk
+                      <div className="font-bold">{opt.label}</div>
+                      <div className="text-[10px] opacity-75">{opt.range}</div>
+                      <div className="text-[11px] font-semibold mt-0.5">{opt.h} hrs/wk</div>
                     </button>
                   ))}
                 </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <label htmlFor="regen-custom-hours" className="text-[11px] font-semibold text-slate-600">
+                    Custom (2–60 hrs/wk):
+                  </label>
+                  <input
+                    id="regen-custom-hours"
+                    type="number"
+                    min={2}
+                    max={60}
+                    value={selectedWeeklyHours}
+                    onChange={e => setSelectedWeeklyHours(Math.min(60, Math.max(2, Number(e.target.value) || 2)))}
+                    className="w-20 px-2.5 py-1 text-xs rounded-lg border border-slate-300 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="regen-personal-instructions" className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+                  4. Personal Instructions (Optional)
+                </label>
+                <textarea
+                  id="regen-personal-instructions"
+                  data-testid="regen-instructions-input"
+                  rows={2}
+                  maxLength={1000}
+                  value={personalInstructions}
+                  onChange={e => setPersonalInstructions(e.target.value)}
+                  placeholder="e.g., I have university lectures so avoid heavy weekdays. Prefer hands-on projects and testing."
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-slate-700 space-y-1">
+                <div className="font-bold text-slate-900">Selected Requirements Summary</div>
+                <div>
+                  Goal: <strong>{selectedDesiredLevel.replace('_', ' ')}</strong> &middot;{' '}
+                  Duration: <strong>{selectedDuration} months</strong> &middot;{' '}
+                  Capacity: <strong>{selectedWeeklyHours} hrs/wk</strong>{' '}
+                  (~{(Math.floor(selectedWeeklyHours * (selectedDuration === 3 ? 12 : selectedDuration === 6 ? 24 : 52) * configuredBufferRatio * 10 + 0.5 + 1e-9) / 10)} hrs buffered budget)
+                </div>
+                {personalInstructions.trim() && (
+                  <div className="text-slate-600 italic truncate">&ldquo;{personalInstructions.trim()}&rdquo;</div>
+                )}
               </div>
 
               <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-800">
@@ -1507,9 +1881,10 @@ export const RoadmapPage: React.FC = () => {
                 Cancel
               </button>
               <button
-                onClick={() => handleGenerate(selectedDuration, selectedWeeklyHours)}
+                data-testid="regen-submit-btn"
+                onClick={() => handleGenerate(selectedDuration, selectedWeeklyHours, selectedDesiredLevel, personalInstructions)}
                 disabled={isGenerating}
-                className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-2"
+                className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer"
               >
                 {isGenerating && <Loader2 className="w-4 h-4 animate-spin" />}
                 Generate New Plan
@@ -1724,7 +2099,7 @@ export const RoadmapPage: React.FC = () => {
         error={aiError}
         onRetry={triggerRoadmapAiExplanation}
         contextTitle={roadmap ? `Roadmap Focus: ${roadmap.careerTitle}` : 'Adaptive Roadmap Explanation'}
-        contextSubtitle="Topological milestone sequencing explained using Gemini intelligence"
+        contextSubtitle="Topological milestone sequencing explained by SkillPilot AI"
       />
     </div>
   );

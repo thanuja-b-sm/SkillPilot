@@ -34,6 +34,7 @@ class CareerMarketPublishingServiceTest {
     @Mock private CareerDatasetVersionRepository datasetVersionRepository;
     @Mock private SkillRepository skillRepository;
     @Mock private CareerSkillRequirementRepository requirementRepository;
+    @Mock private com.skillpilot.repository.okb.CareerRiasecProfileRepository careerRiasecProfileRepository;
     @Mock private AdminAuditService auditService;
     @Mock private DatasetIntegrityService integrityService;
 
@@ -51,6 +52,7 @@ class CareerMarketPublishingServiceTest {
                 datasetVersionRepository,
                 skillRepository,
                 requirementRepository,
+                careerRiasecProfileRepository,
                 auditService,
                 integrityService,
                 objectMapper

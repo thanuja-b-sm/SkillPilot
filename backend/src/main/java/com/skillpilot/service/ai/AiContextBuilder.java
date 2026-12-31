@@ -7,6 +7,7 @@ import com.skillpilot.entity.UserTargetCareer;
 import com.skillpilot.repository.CareerRepository;
 import com.skillpilot.repository.UserTargetCareerRepository;
 import com.skillpilot.service.*;
+import com.skillpilot.service.guidance.Phase4GuidanceEvaluationService;
 import com.skillpilot.service.market.MarketIntelligenceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,8 +20,7 @@ import java.util.*;
 @Slf4j
 public class AiContextBuilder {
 
-    private final CareerDiscoveryService careerDiscoveryService;
-    private final SkillGapService skillGapService;
+    private final Phase4GuidanceEvaluationService guidanceEvaluationService;
     private final RoadmapService roadmapService;
     private final MarketIntelligenceService marketIntelligenceService;
     private final LearningResourceService learningResourceService;
@@ -36,48 +36,47 @@ public class AiContextBuilder {
             }
         }
 
-        CareerMatchResponse match = null;
-        if (userId != null && !userId.isBlank()) {
+        if (userId != null && !userId.isBlank() && targetCareerId != null) {
             try {
-                List<CareerMatchResponse> matches = careerDiscoveryService.getOrCalculateCurrentMatches(userId);
-                final String searchId = targetCareerId;
-                if (searchId != null) {
-                    match = matches.stream()
-                            .filter(m -> m.getCareerId().equalsIgnoreCase(searchId))
-                            .findFirst()
-                            .orElse(null);
+                var eval = guidanceEvaluationService.getCurrentForCareer(userId, targetCareerId);
+                var suit = eval.detail().suitability();
+                var read = eval.detail().readiness();
+                Map<String, Integer> dims = new HashMap<>();
+                if (suit.riasecAlignment() != null && suit.riasecAlignment().score() != null) {
+                    dims.put("interests", suit.riasecAlignment().score().intValue());
                 }
-                if (match == null && !matches.isEmpty()) {
-                    match = matches.get(0);
+                if (suit.academicAlignment() != null && suit.academicAlignment().score() != null) {
+                    dims.put("education", suit.academicAlignment().score().intValue());
                 }
+                if (read.conservativeFulfillmentScore() != null) {
+                    dims.put("skillsProgress", read.conservativeFulfillmentScore().intValue());
+                }
+                List<String> metNames = read.metSkills() != null
+                        ? read.metSkills().stream().map(m -> m.skillName()).toList()
+                        : List.of();
+                List<String> gapNames = read.gaps() != null
+                        ? read.gaps().stream().map(g -> g.skillName()).toList()
+                        : List.of();
+                return CareerExplanationContext.builder()
+                        .careerId(eval.entity().getCareer().getId())
+                        .careerTitle(eval.careerTitle())
+                        .fitScore(suit.score() != null ? suit.score().intValue() : null)
+                        .fitLabel(suit.confidence() != null ? suit.confidence().name() : "INSUFFICIENT_EVIDENCE")
+                        .confidence(suit.confidence() != null ? suit.confidence().name() : "INSUFFICIENT_EVIDENCE")
+                        .dimensionScores(dims)
+                        .strengths(metNames)
+                        .limitingEvidence(suit.missingDimensions() != null ? suit.missingDimensions() : List.of())
+                        .userInterests(List.of())
+                        .educationAlignment(suit.academicAlignment() != null ? suit.academicAlignment().status().name() : "UNASSESSED")
+                        .experienceRelevance("UNASSESSED")
+                        .orientationAlignment(suit.riasecAlignment() != null ? suit.riasecAlignment().status() : "UNASSESSED")
+                        .matchedSkills(metNames)
+                        .missingSkills(gapNames)
+                        .targetGoal("Phase 4 Career Guidance")
+                        .build();
             } catch (Exception e) {
-                log.warn("Could not retrieve current match for user {} career {}: {}", userId, targetCareerId, e.getMessage());
+                log.debug("No Phase 4 evaluation found for user {} career {}: {}", userId, targetCareerId, e.getMessage());
             }
-        }
-
-        if (match != null) {
-            Map<String, Integer> dims = new HashMap<>();
-            if (match.getDimensionScores() != null) {
-                match.getDimensionScores().forEach((k, v) -> dims.put(k, v != null ? v.intValue() : 0));
-            }
-
-            return CareerExplanationContext.builder()
-                    .careerId(match.getCareerId())
-                    .careerTitle(match.getCareerTitle())
-                    .fitScore(match.getFitScore())
-                    .fitLabel(match.getFitLabel())
-                    .confidence(match.getConfidence())
-                    .dimensionScores(dims)
-                    .strengths(match.getStrengths() != null ? match.getStrengths() : List.of())
-                    .limitingEvidence(match.getGaps() != null ? match.getGaps() : List.of())
-                    .userInterests(List.of())
-                    .educationAlignment(match.getDimensionExplanations() != null ? match.getDimensionExplanations().get("education") : "Standard alignment")
-                    .experienceRelevance(match.getDimensionExplanations() != null ? match.getDimensionExplanations().get("experience") : "Standard alignment")
-                    .orientationAlignment(match.getDimensionExplanations() != null ? match.getDimensionExplanations().get("orientation") : "Standard alignment")
-                    .matchedSkills(match.getStrengths() != null ? match.getStrengths() : List.of())
-                    .missingSkills(match.getGaps() != null ? match.getGaps() : List.of())
-                    .targetGoal(match.getFitReason() != null ? match.getFitReason() : "Career Readiness")
-                    .build();
         }
 
         Career career = targetCareerId != null ? careerRepository.findById(targetCareerId).orElse(null) : null;
@@ -103,56 +102,94 @@ public class AiContextBuilder {
     }
 
     public SkillGapExplanationContext buildSkillGapExplanationContext(String userId, String careerId, String skillId) {
-        SkillGapAnalysisResponse gapAnalysis = null;
+        String targetCareerTitle = "Target Career";
+        List<com.skillpilot.service.guidance.CareerReadinessEngine.SkillGapItem> gaps = List.of();
+        List<com.skillpilot.service.guidance.CareerReadinessEngine.MetSkillItem> metSkills = List.of();
+
         if (userId != null && !userId.isBlank()) {
             try {
                 if (careerId != null && !careerId.isBlank()) {
-                    gapAnalysis = skillGapService.getSkillGapForCareer(userId, careerId);
+                    var eval = guidanceEvaluationService.getCurrentForCareer(userId, careerId);
+                    targetCareerTitle = eval.careerTitle();
+                    if (eval.detail() != null && eval.detail().readiness() != null) {
+                        var read = eval.detail().readiness();
+                        gaps = read.gaps() != null ? read.gaps() : List.of();
+                        metSkills = read.metSkills() != null ? read.metSkills() : List.of();
+                    }
                 } else {
-                    gapAnalysis = skillGapService.getSkillGapForTargetCareer(userId);
+                    var snap = guidanceEvaluationService.getTargetGapSnapshot(userId);
+                    if (snap != null) {
+                        if (snap.careerTitle() != null && !snap.careerTitle().isBlank()) {
+                            targetCareerTitle = snap.careerTitle();
+                        }
+                        List<com.skillpilot.service.guidance.CareerReadinessEngine.SkillGapItem> combined = new ArrayList<>();
+                        if (snap.essentialGaps() != null) combined.addAll(snap.essentialGaps());
+                        if (snap.supportingGaps() != null) combined.addAll(snap.supportingGaps());
+                        if (snap.unassessedSkills() != null) combined.addAll(snap.unassessedSkills());
+                        gaps = combined;
+                        metSkills = snap.metSkills() != null ? snap.metSkills() : List.of();
+                    }
                 }
             } catch (Exception e) {
-                log.warn("Could not retrieve skill gap for user {} career {}: {}", userId, careerId, e.getMessage());
+                log.warn("Could not retrieve Phase 4 skill gap for user {} career {}: {}", userId, careerId, e.getMessage());
             }
         }
 
-        String targetCareerTitle = (gapAnalysis != null && gapAnalysis.getCareer() != null)
-                ? gapAnalysis.getCareer().getTitle() : "Target Career";
-
-        List<SkillRequirementGapResponse> reqs = (gapAnalysis != null && gapAnalysis.getRequirements() != null)
-                ? gapAnalysis.getRequirements() : List.of();
-
-        if (!reqs.isEmpty()) {
-            final String targetSkillId = skillId;
-            SkillRequirementGapResponse selectedGap = null;
-            if (targetSkillId != null && !targetSkillId.isBlank()) {
-                selectedGap = reqs.stream()
-                        .filter(g -> g.getSkillId().equalsIgnoreCase(targetSkillId) || g.getSkillName().equalsIgnoreCase(targetSkillId))
+        com.skillpilot.service.guidance.CareerReadinessEngine.SkillGapItem selectedGap = null;
+        if (!gaps.isEmpty()) {
+            if (skillId != null && !skillId.isBlank()) {
+                selectedGap = gaps.stream()
+                        .filter(g -> g.skillId().equalsIgnoreCase(skillId) || g.skillName().equalsIgnoreCase(skillId))
                         .findFirst()
                         .orElse(null);
             }
-            if (selectedGap == null) {
-                selectedGap = reqs.get(0);
+            if (selectedGap == null && (skillId == null || skillId.isBlank())) {
+                selectedGap = gaps.get(0);
             }
+        }
 
-            int currentLvl = selectedGap.getCurrentLevel() != null ? selectedGap.getCurrentLevel() : 0;
-            int priorityVal = "CRITICAL".equalsIgnoreCase(selectedGap.getPriority()) ? 1
-                    : "HIGH".equalsIgnoreCase(selectedGap.getPriority()) ? 2
-                    : "MEDIUM".equalsIgnoreCase(selectedGap.getPriority()) ? 3 : 4;
+        if (selectedGap != null) {
+            int priorityVal = selectedGap.isEssential() ? 1 : 2;
+            String evidenceSource = selectedGap.selectedSource() != null
+                    ? selectedGap.selectedSource().name() : "UNASSESSED";
+            String verification = selectedGap.selectedVerificationStatus() != null
+                    ? selectedGap.selectedVerificationStatus().name() : "UNVERIFIED";
 
             return SkillGapExplanationContext.builder()
                     .targetCareerTitle(targetCareerTitle)
-                    .skillId(selectedGap.getSkillId())
-                    .skillName(selectedGap.getSkillName())
-                    .requiredLevel(selectedGap.getRequiredLevel())
-                    .currentLevel(currentLvl)
-                    .status(selectedGap.getStatus() != null ? selectedGap.getStatus() : "MISSING")
+                    .skillId(selectedGap.skillId())
+                    .skillName(selectedGap.skillName())
+                    .requiredLevel(selectedGap.requiredLevel())
+                    .currentLevel(selectedGap.effectiveProficiency()) // preserves NULL when unassessed
+                    .status(selectedGap.status() != null ? selectedGap.status().name() : "UNASSESSED")
                     .priority(priorityVal)
-                    .essentiality(Boolean.TRUE.equals(selectedGap.getIsEssential()) ? "ESSENTIAL" : "RECOMMENDED")
-                    .prerequisites(selectedGap.getMissingPrerequisites() != null ? selectedGap.getMissingPrerequisites() : List.of())
-                    .evidenceSource(selectedGap.getEvidenceSource() != null ? selectedGap.getEvidenceSource() : "SYSTEM_BENCHMARK")
-                    .evidenceConfidence(selectedGap.getEvidenceConfidence() != null ? selectedGap.getEvidenceConfidence() : "MEDIUM")
+                    .essentiality(selectedGap.isEssential() ? "ESSENTIAL" : "RECOMMENDED")
+                    .prerequisites(List.of())
+                    .evidenceSource(evidenceSource)
+                    .evidenceConfidence(verification)
                     .build();
+        }
+
+        if (skillId != null && !skillId.isBlank() && !metSkills.isEmpty()) {
+            var selectedMet = metSkills.stream()
+                    .filter(m -> m.skillId().equalsIgnoreCase(skillId) || m.skillName().equalsIgnoreCase(skillId))
+                    .findFirst()
+                    .orElse(null);
+            if (selectedMet != null) {
+                return SkillGapExplanationContext.builder()
+                        .targetCareerTitle(targetCareerTitle)
+                        .skillId(selectedMet.skillId())
+                        .skillName(selectedMet.skillName())
+                        .requiredLevel(selectedMet.requiredLevel())
+                        .currentLevel(selectedMet.effectiveProficiency())
+                        .status("MET")
+                        .priority(4)
+                        .essentiality(selectedMet.isEssential() ? "ESSENTIAL" : "RECOMMENDED")
+                        .prerequisites(List.of())
+                        .evidenceSource(selectedMet.selectedSource() != null ? selectedMet.selectedSource().name() : "UNASSESSED")
+                        .evidenceConfidence(selectedMet.selectedVerificationStatus() != null ? selectedMet.selectedVerificationStatus().name() : "UNVERIFIED")
+                        .build();
+            }
         }
 
         return SkillGapExplanationContext.builder()
@@ -182,8 +219,8 @@ public class AiContextBuilder {
 
         if (roadmap != null && roadmap.getPhases() != null) {
             String targetCareer = roadmap.getCareerTitle();
-            int readiness = roadmap.getOverallReadiness() != null ? roadmap.getOverallReadiness() : 0;
-            int capacity = roadmap.getWeeklyHours() != null ? roadmap.getWeeklyHours() : 8;
+            Integer readiness = roadmap.getOverallReadiness();
+            Integer capacity = roadmap.getWeeklyHours();
 
             for (RoadmapPhaseResponse phase : roadmap.getPhases()) {
                 if (phase.getMilestones() != null) {
@@ -202,6 +239,13 @@ public class AiContextBuilder {
                                             .availableCapacityHours(capacity)
                                             .baselineReadiness(readiness)
                                             .estimatedHours(task.getEstimatedHours() != null ? task.getEstimatedHours().intValue() : 5)
+                                            .startingLevel(roadmap.getStartingLevel())
+                                            .desiredLevel(roadmap.getDesiredLevel())
+                                            .feasibilityStatus(roadmap.getFeasibilityStatus())
+                                            .estimatedRequiredHours(roadmap.getEstimatedRequiredHours())
+                                            .preferenceSignals(roadmap.getPreferenceSignals() != null ? roadmap.getPreferenceSignals() : List.of())
+                                            .planningRationale(roadmap.getPlanningRationale())
+                                            .personalInstructions(roadmap.getPersonalInstructions())
                                             .build();
                                 }
                             }
@@ -297,26 +341,44 @@ public class AiContextBuilder {
         List<ResourceGuidanceContext.ResourceItem> items = new ArrayList<>();
         String skillOrTask = "Current Learning Focus";
 
-        if (taskId != null && !taskId.isBlank()) {
-            try {
-                List<LearningResourceResponse> resources = learningResourceService.getResourcesForTask(userId, taskId);
-                for (LearningResourceResponse r : resources) {
-                    int durationHours = r.getEstimatedMinutes() != null ? r.getEstimatedMinutes() / 60 : 5;
-                    items.add(ResourceGuidanceContext.ResourceItem.builder()
-                            .resourceId(r.getId())
-                            .title(r.getTitle())
-                            .provider(r.getProvider())
-                            .url(r.getUrl())
-                            .type(r.getResourceType() != null ? r.getResourceType() : "COURSE")
-                            .costTier(r.getAccessType() != null ? r.getAccessType() : "FREE")
-                            .durationHours(durationHours)
-                            .difficultyLevel(r.getDifficulty() != null ? r.getDifficulty() : "INTERMEDIATE")
-                            .build());
+        try {
+            List<LearningResourceResponse> resources = Collections.emptyList();
+            if (taskId != null && !taskId.isBlank()) {
+                if (skillId != null && !skillId.isBlank()) {
+                    learningResourceService.validateTaskSkillConsistency(userId, taskId, skillId);
                 }
+                resources = learningResourceService.getResourcesForTask(userId, taskId);
                 skillOrTask = "Task: " + taskId;
-            } catch (Exception e) {
-                log.warn("Could not retrieve resources for task {}: {}", taskId, e.getMessage());
+            } else if (skillId != null && !skillId.isBlank()) {
+                resources = learningResourceService.getResourcesForSkill(skillId, userId);
+                skillOrTask = "Skill: " + skillId;
             }
+
+            // Exclude archived/inactive resources, deterministic bounded window (max 5)
+            List<LearningResourceResponse> eligible = resources.stream()
+                    .filter(r -> r != null && "ACTIVE".equalsIgnoreCase(r.getStatus()))
+                    .limit(5)
+                    .toList();
+
+            for (LearningResourceResponse r : eligible) {
+                Integer durationHours = r.getEstimatedMinutes() != null
+                        ? Math.max(1, (int) Math.round(r.getEstimatedMinutes() / 60.0))
+                        : null;
+                items.add(ResourceGuidanceContext.ResourceItem.builder()
+                        .resourceId(r.getId())
+                        .title(r.getTitle())
+                        .provider(r.getProvider())
+                        .url(r.getUrl())
+                        .type(r.getResourceType() != null ? r.getResourceType() : "UNKNOWN")
+                        .costTier(r.getAccessType() != null ? r.getAccessType() : "UNKNOWN")
+                        .durationHours(durationHours)
+                        .difficultyLevel(r.getDifficulty() != null ? r.getDifficulty() : "UNKNOWN")
+                        .verificationStatus(r.getVerificationStatus() != null ? r.getVerificationStatus() : "UNVERIFIED")
+                        .sourceAuthority(r.getSourceAuthority() != null ? r.getSourceAuthority() : "UNKNOWN")
+                        .build());
+            }
+        } catch (Exception e) {
+            log.warn("Could not retrieve resources for user {} task {} skill {}: {}", userId, taskId, skillId, e.getMessage());
         }
 
         String targetCareerTitle = "Target Career";
@@ -347,21 +409,28 @@ public class AiContextBuilder {
             }
 
             try {
-                List<CareerMatchResponse> matches = careerDiscoveryService.getOrCalculateCurrentMatches(userId);
-                for (int i = 0; i < Math.min(3, matches.size()); i++) {
-                    CareerMatchResponse m = matches.get(i);
-                    topMatches.add(String.format("%s (%d%% - %s)", m.getCareerTitle(), m.getFitScore(), m.getFitLabel()));
+                var evals = guidanceEvaluationService.listCurrent(userId);
+                for (int i = 0; i < Math.min(3, evals.size()); i++) {
+                    var ev = evals.get(i);
+                    var score = ev.entity().getSuitabilityScore();
+                    var conf = ev.detail().suitability().confidence();
+                    topMatches.add(String.format("%s (Match: %s, Confidence: %s)",
+                            ev.careerTitle(), score != null ? score.toPlainString() : "Unavailable", conf));
                 }
             } catch (Exception ignored) {}
 
             try {
-                SkillGapAnalysisResponse gap = skillGapService.getSkillGapForTargetCareer(userId);
-                if (gap != null && gap.getRequirements() != null) {
-                    for (int i = 0; i < Math.min(4, gap.getRequirements().size()); i++) {
-                        SkillRequirementGapResponse g = gap.getRequirements().get(i);
-                        int cur = g.getCurrentLevel() != null ? g.getCurrentLevel() : 0;
-                        skillGaps.add(String.format("%s (Current: L%d, Required: L%d, Status: %s)",
-                                g.getSkillName(), cur, g.getRequiredLevel(), g.getStatus()));
+                var gapSnap = guidanceEvaluationService.getTargetGapSnapshot(userId);
+                if (gapSnap != null && gapSnap.hasEvaluation()) {
+                    List<com.skillpilot.service.guidance.CareerReadinessEngine.SkillGapItem> combined = new ArrayList<>();
+                    if (gapSnap.essentialGaps() != null) combined.addAll(gapSnap.essentialGaps());
+                    if (gapSnap.supportingGaps() != null) combined.addAll(gapSnap.supportingGaps());
+                    if (gapSnap.unassessedSkills() != null) combined.addAll(gapSnap.unassessedSkills());
+                    for (int i = 0; i < Math.min(4, combined.size()); i++) {
+                        var g = combined.get(i);
+                        String curLabel = g.effectiveProficiency() != null ? "L" + g.effectiveProficiency() : "Unassessed";
+                        skillGaps.add(String.format("%s (Current: %s, Required: L%d, Status: %s)",
+                                g.skillName(), curLabel, g.requiredLevel(), g.status()));
                     }
                 }
             } catch (Exception ignored) {}

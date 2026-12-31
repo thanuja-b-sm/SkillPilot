@@ -63,6 +63,16 @@ public class RoadmapTask {
     @Column(columnDefinition = "TEXT")
     private String note;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "source_requirement_skill_id")
+    private Skill sourceRequirementSkill;
+
+    @Column(name = "learning_outcome", length = 500)
+    private String learningOutcome;
+
+    @Column(name = "effort_provenance", length = 32)
+    private String effortProvenance;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

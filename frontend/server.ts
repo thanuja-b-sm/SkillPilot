@@ -3,15 +3,16 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.FRONTEND_PORT || 3000);
+  const BACKEND_ORIGIN = process.env.BACKEND_ORIGIN || "http://localhost:8080";
 
   app.use(express.json({ limit: "10mb" }));
   app.use(express.text({ type: ["text/*", "application/csv"], limit: "10mb" }));
 
-  // Forward all /api calls to Spring Boot backend on http://localhost:8080
+  // Forward all /api calls to Spring Boot backend
   app.use("/api", async (req, res) => {
     try {
-      const targetUrl = `http://localhost:8080${req.originalUrl}`;
+      const targetUrl = `${BACKEND_ORIGIN}${req.originalUrl}`;
       const headers: Record<string, string> = {};
       
       if (req.headers["content-type"]) {

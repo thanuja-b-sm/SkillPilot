@@ -1,18 +1,24 @@
 package com.skillpilot.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.skillpilot.dto.guidance.Phase4Dtos.TargetGapAnalysisDto;
 import com.skillpilot.dto.request.TaskCompletionRequest;
 import com.skillpilot.dto.request.TaskMoveRequest;
 import com.skillpilot.dto.response.*;
 import com.skillpilot.entity.*;
+import com.skillpilot.entity.guidance.GuidanceEnums;
 import com.skillpilot.exception.BadRequestException;
 import com.skillpilot.exception.ForbiddenException;
 import com.skillpilot.repository.*;
+import com.skillpilot.service.guidance.CareerReadinessEngine;
+import com.skillpilot.service.guidance.Phase4GuidanceEvaluationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,9 +35,8 @@ class RoadmapServiceTest {
     private RoadmapTaskRepository roadmapTaskRepository;
     private RoadmapActivityRepository roadmapActivityRepository;
     private UserRepository userRepository;
-    private UserSkillRepository userSkillRepository;
     private SkillRepository skillRepository;
-    private SkillGapService skillGapService;
+    private Phase4GuidanceEvaluationService phase4Service;
     private RoadmapGenerationEngine roadmapGenerationEngine;
     private ObjectMapper objectMapper;
 
@@ -48,9 +53,8 @@ class RoadmapServiceTest {
         roadmapTaskRepository = Mockito.mock(RoadmapTaskRepository.class);
         roadmapActivityRepository = Mockito.mock(RoadmapActivityRepository.class);
         userRepository = Mockito.mock(UserRepository.class);
-        userSkillRepository = Mockito.mock(UserSkillRepository.class);
         skillRepository = Mockito.mock(SkillRepository.class);
-        skillGapService = Mockito.mock(SkillGapService.class);
+        phase4Service = Mockito.mock(Phase4GuidanceEvaluationService.class);
         roadmapGenerationEngine = Mockito.mock(RoadmapGenerationEngine.class);
         objectMapper = new ObjectMapper();
         prerequisiteRepository = Mockito.mock(SkillPrerequisiteRepository.class);
@@ -63,12 +67,22 @@ class RoadmapServiceTest {
                 roadmapTaskRepository,
                 roadmapActivityRepository,
                 userRepository,
-                userSkillRepository,
                 skillRepository,
-                skillGapService,
+                phase4Service,
                 roadmapGenerationEngine,
                 objectMapper,
                 prerequisiteRepository
+        );
+    }
+
+    private TargetGapAnalysisDto phase4Gap(String careerId, int readiness, List<CareerReadinessEngine.MetSkillItem> met) {
+        return new TargetGapAnalysisDto(
+                careerId, "Test Career", "Tech", "PHASE4_GUIDANCE", "eval-1", LocalDateTime.now(),
+                true, false, null, "eval-1", LocalDateTime.now(), "phase4-v1.0", "readiness-v1",
+                BigDecimal.valueOf(readiness), BigDecimal.valueOf(readiness),
+                GuidanceEnums.ReadinessBand.DEVELOPING, new BigDecimal("50.00"),
+                null, met.size(), 0, 0, met.size(),
+                List.of(), List.of(), List.of(), met, true, "a".repeat(64)
         );
     }
 
@@ -163,8 +177,8 @@ class RoadmapServiceTest {
         when(roadmapTaskRepository.findById("task-1")).thenReturn(Optional.of(task1));
         when(userTargetCareerRepository.findByUserId(userId))
                 .thenReturn(Optional.of(UserTargetCareer.builder().user(user).career(career).build()));
-        when(skillGapService.getSkillGapForTargetCareer(userId))
-                .thenReturn(SkillGapAnalysisResponse.builder().overallReadiness(50).build());
+        when(phase4Service.getTargetGapSnapshot(userId))
+                .thenReturn(phase4Gap("career-1", 50, List.of()));
 
         // Complete task 1
         TaskCompletionRequest req = TaskCompletionRequest.builder().completed(true).note("Done!").build();
@@ -244,8 +258,8 @@ class RoadmapServiceTest {
         when(roadmapTaskRepository.findById("task-1")).thenReturn(Optional.of(task));
         when(userTargetCareerRepository.findByUserId(userId))
                 .thenReturn(Optional.of(UserTargetCareer.builder().user(user).career(career).build()));
-        when(skillGapService.getSkillGapForTargetCareer(userId))
-                .thenReturn(SkillGapAnalysisResponse.builder().overallReadiness(50).build());
+        when(phase4Service.getTargetGapSnapshot(userId))
+                .thenReturn(phase4Gap("career-1", 50, List.of()));
 
         TaskMoveRequest moveReq = TaskMoveRequest.builder().newPlannedWeek(5).build();
         CareerRoadmapResponse response = roadmapService.moveTask(userId, "task-1", moveReq);
@@ -360,8 +374,8 @@ class RoadmapServiceTest {
         when(roadmapTaskRepository.findById("task-1")).thenReturn(Optional.of(task));
         when(userTargetCareerRepository.findByUserId(userId))
                 .thenReturn(Optional.of(UserTargetCareer.builder().user(user).career(career).build()));
-        when(skillGapService.getSkillGapForTargetCareer(userId))
-                .thenReturn(SkillGapAnalysisResponse.builder().overallReadiness(40).build());
+        when(phase4Service.getTargetGapSnapshot(userId))
+                .thenReturn(phase4Gap("career-1", 40, List.of()));
 
         com.skillpilot.dto.request.TaskSkipRequest skipReq = com.skillpilot.dto.request.TaskSkipRequest.builder()
                 .reason("Skipping because already known")
@@ -419,8 +433,8 @@ class RoadmapServiceTest {
         when(roadmapTaskRepository.findById("task-1")).thenReturn(Optional.of(task));
         when(userTargetCareerRepository.findByUserId(userId))
                 .thenReturn(Optional.of(UserTargetCareer.builder().user(user).career(career).build()));
-        when(skillGapService.getSkillGapForTargetCareer(userId))
-                .thenReturn(SkillGapAnalysisResponse.builder().overallReadiness(40).build());
+        when(phase4Service.getTargetGapSnapshot(userId))
+                .thenReturn(phase4Gap("career-1", 40, List.of()));
 
         com.skillpilot.dto.request.TaskDeferRequest deferReq = com.skillpilot.dto.request.TaskDeferRequest.builder()
                 .deferWeeks(2)
@@ -539,24 +553,13 @@ class RoadmapServiceTest {
         when(userTargetCareerRepository.findByUserId(userId))
                 .thenReturn(Optional.of(UserTargetCareer.builder().user(user).career(career).build()));
 
-        // User now assessed AWS = 4 (required = 3) -> Gap closed!
-        SkillRequirementGapResponse closedGap = SkillRequirementGapResponse.builder()
-                .skillId("aws")
-                .skillName("AWS Cloud")
-                .currentLevel(4)
-                .requiredLevel(3)
-                .build();
-        SkillGapAnalysisResponse gapAnalysis = SkillGapAnalysisResponse.builder()
-                .career(CareerResponse.builder().id("career-1").title("Cloud Architect").build())
-                .requirements(List.of(closedGap))
-                .overallReadiness(90)
-                .build();
-        when(skillGapService.getSkillGapForTargetCareer(userId)).thenReturn(gapAnalysis);
+        var metAws = new CareerReadinessEngine.MetSkillItem("aws", "AWS Cloud", 3, 4, true, null, null, null, false, false, List.of());
+        when(phase4Service.getTargetGapSnapshot(userId)).thenReturn(phase4Gap("career-1", 90, List.of(metAws)));
 
         CareerRoadmapResponse response = roadmapService.replanRoadmap(userId);
 
         assertThat(awsTask.getStatus()).isEqualTo(RoadmapItemStatus.OBSOLETE);
-        assertThat(awsTask.getNote()).contains("Gap closed by updated skill assessment evidence");
+        assertThat(awsTask.getNote()).contains("Gap closed by updated Phase 4 evaluation");
         // Obsolete tasks must not count in planned hours
         assertThat(response.getPlannedHours()).isEqualTo(0.0);
         assertThat(response.getAdaptiveStatus()).isEqualTo("ADAPTED");

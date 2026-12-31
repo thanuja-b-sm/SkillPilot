@@ -359,7 +359,7 @@ export const MarketSnapshot: React.FC<MarketSnapshotProps> = ({ careerId, career
         error={aiError}
         onRetry={triggerMarketAiExplanation}
         contextTitle={`Market Trends: ${careerTitle} (${selectedGeography})`}
-        contextSubtitle="Verified economic data and employment trends explained by Gemini"
+        contextSubtitle="Verified economic data and employment trends explained by SkillPilot AI"
       />
     </div>
   );

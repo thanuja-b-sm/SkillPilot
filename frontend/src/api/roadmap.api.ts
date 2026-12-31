@@ -2,25 +2,51 @@ import { apiClient } from './client';
 import { CareerRoadmap } from '../types';
 
 export const roadmapApi = {
+  getConfig: (): Promise<{ capacityBufferRatio: number }> => {
+    return apiClient.get<{ capacityBufferRatio: number }>('/api/user/roadmap/config');
+  },
+
   get: (): Promise<CareerRoadmap> => {
     return apiClient.get<CareerRoadmap>('/api/user/roadmap');
+  },
+
+  getHistory: (): Promise<CareerRoadmap[]> => {
+    return apiClient.get<CareerRoadmap[]>('/api/user/roadmap/history');
   },
 
   getById: (roadmapId: string): Promise<CareerRoadmap> => {
     return apiClient.get<CareerRoadmap>(`/api/user/roadmaps/${roadmapId}`);
   },
 
-  generate: (durationMonths?: number, weeklyHours?: number): Promise<CareerRoadmap> => {
+  generate: (
+    durationMonths?: number,
+    weeklyHours?: number,
+    capacityBufferRatio?: number,
+    desiredLevel?: string,
+    personalInstructions?: string
+  ): Promise<CareerRoadmap> => {
     return apiClient.post<CareerRoadmap>('/api/user/roadmap/generate', {
       durationMonths,
-      weeklyHours
+      weeklyHours,
+      ...(capacityBufferRatio !== undefined ? { capacityBufferRatio } : {}),
+      ...(desiredLevel ? { desiredLevel } : {}),
+      ...(personalInstructions ? { personalInstructions } : {})
     });
   },
 
-  regenerate: (durationMonths?: number, weeklyHours?: number): Promise<CareerRoadmap> => {
+  regenerate: (
+    durationMonths?: number,
+    weeklyHours?: number,
+    capacityBufferRatio?: number,
+    desiredLevel?: string,
+    personalInstructions?: string
+  ): Promise<CareerRoadmap> => {
     return apiClient.post<CareerRoadmap>('/api/user/roadmap/regenerate', {
       durationMonths,
-      weeklyHours
+      weeklyHours,
+      ...(capacityBufferRatio !== undefined ? { capacityBufferRatio } : {}),
+      ...(desiredLevel ? { desiredLevel } : {}),
+      ...(personalInstructions ? { personalInstructions } : {})
     });
   },
 

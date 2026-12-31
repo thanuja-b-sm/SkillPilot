@@ -29,6 +29,8 @@ public class RoadmapMilestoneResponse {
     private Integer tasksCount;
     private Integer completedTasksCount;
     private LocalDateTime completedAt;
+    private String effortProvenance;
+    private String effortConfidence;
 
     @Builder.Default
     private List<RoadmapTaskResponse> tasks = new ArrayList<>();

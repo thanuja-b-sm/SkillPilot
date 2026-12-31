@@ -3,12 +3,9 @@ import {
   Career, 
   SkillMeta, 
   QuestionItem, 
-  SystemConfig, 
   SystemHealthResponse 
 } from '../types';
 import {
-  MatchingConfigData,
-  MatchingConfigPublishPayload,
   DatasetIntegrityReport,
   SystemHealthStatus,
   SystemMetricsSummary,
@@ -49,35 +46,13 @@ export interface SkillImpactData {
 }
 
 export const adminApi = {
-  // Legacy / Master Data Health
-  getStats: (): Promise<Record<string, number>> => {
-    return apiClient.get<Record<string, number>>('/api/admin/stats');
-  },
-
+  // Master Data Health
   getHealth: (): Promise<SystemHealthResponse> => {
     return apiClient.get<SystemHealthResponse>('/api/admin/health-check');
   },
 
   getMailHealth: (): Promise<Record<string, unknown>> => {
     return apiClient.get<Record<string, unknown>>('/api/admin/system/mail-health');
-  },
-
-  // System Configuration (Legacy V1 weights)
-  getConfig: (): Promise<SystemConfig> => {
-    return apiClient.get<SystemConfig>('/api/admin/config');
-  },
-
-  updateConfig: (config: Partial<SystemConfig>): Promise<SystemConfig> => {
-    return apiClient.put<SystemConfig>('/api/admin/config', config);
-  },
-
-  // --- VERSIONED MATCHING INTELLIGENCE CONFIGURATION ---
-  getMatchingConfig: (): Promise<{ active: MatchingConfigData; history: MatchingConfigData[] }> => {
-    return apiClient.get<{ active: MatchingConfigData; history: MatchingConfigData[] }>('/api/admin/matching-config');
-  },
-
-  publishMatchingConfig: (payload: MatchingConfigPublishPayload): Promise<MatchingConfigData> => {
-    return apiClient.post<MatchingConfigData>('/api/admin/matching-config/publish', payload);
   },
 
   // --- DATASET INTEGRITY VALIDATION ---

@@ -1,14 +1,10 @@
 package com.skillpilot.service;
 
 import com.skillpilot.dto.response.UserProfileResponse;
-import com.skillpilot.dto.response.UserSkillResponse;
 import com.skillpilot.entity.User;
-import com.skillpilot.entity.UserSkill;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Component
 public class UserProfileMapper {
@@ -22,13 +18,6 @@ public class UserProfileMapper {
     public UserProfileResponse toProfileResponse(User user) {
         if (user == null) {
             return null;
-        }
-
-        List<UserSkillResponse> skillResponses = new ArrayList<>();
-        if (user.getSkills() != null) {
-            skillResponses = user.getSkills().stream()
-                    .map(this::toSkillResponse)
-                    .collect(Collectors.toList());
         }
 
         int completion = completionCalculatorService.calculateCompletionPercentage(user);
@@ -62,24 +51,7 @@ public class UserProfileMapper {
                 .completionPercentage(completion)
                 .userRole(roleValue)
                 .role(roleValue)
-                .skills(skillResponses)
-                .build();
-    }
-
-    public UserSkillResponse toSkillResponse(UserSkill userSkill) {
-        if (userSkill == null) {
-            return null;
-        }
-
-        return UserSkillResponse.builder()
-                .skillId(userSkill.getSkill() != null ? userSkill.getSkill().getId() : null)
-                .name(userSkill.getSkill() != null ? userSkill.getSkill().getName() : null)
-                .category(userSkill.getSkill() != null ? userSkill.getSkill().getCategory() : null)
-                .level(userSkill.getLevel())
-                .source(userSkill.getSource() != null ? userSkill.getSource().name() : null)
-                .confidence(userSkill.getConfidence() != null ? userSkill.getConfidence().name() : null)
-                .verifiedAt(userSkill.getVerifiedAt())
-                .updatedAt(userSkill.getUpdatedAt())
+                .skills(List.of())
                 .build();
     }
 }

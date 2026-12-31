@@ -35,4 +35,12 @@ public class SkillLearningProfile {
     @Column(name = "is_active", nullable = false)
     @Builder.Default
     private Boolean isActive = true;
+
+    @Column(nullable = false, length = 32)
+    @Builder.Default
+    private String provenance = "CURATED_V17"; // CURATED_V17, SME_REVIEWED, PROVISIONAL_DEFAULT
+
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private String confidence = "MEDIUM"; // HIGH, MEDIUM, LOW, PROVISIONAL
 }

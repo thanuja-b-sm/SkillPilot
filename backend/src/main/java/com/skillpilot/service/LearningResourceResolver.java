@@ -100,8 +100,10 @@ public class LearningResourceResolver {
                 score += 10.0;
             }
 
-            if (r.getLastVerifiedAt() != null) {
-                score += 5.0;
+            if ("VERIFIED".equalsIgnoreCase(r.getVerificationStatus())) {
+                score += 10.0;
+            } else if ("UNAVAILABLE".equalsIgnoreCase(r.getVerificationStatus())) {
+                score -= 25.0;
             }
 
             if (r.getAccessType() == LearningResourceAccessType.FREE) {
@@ -246,6 +248,14 @@ public class LearningResourceResolver {
                 .source(r.getSource())
                 .status(r.getStatus().name())
                 .lastVerifiedAt(r.getLastVerifiedAt())
+                .verificationStatus(r.getVerificationStatus() != null ? r.getVerificationStatus() : "UNVERIFIED")
+                .verificationMethod(r.getVerificationMethod() != null ? r.getVerificationMethod() : "NONE")
+                .lastVerificationAttemptAt(r.getLastVerificationAttemptAt())
+                .lastHttpStatus(r.getLastHttpStatus())
+                .finalCanonicalUrl(r.getFinalCanonicalUrl())
+                .verificationFailureReason(r.getVerificationFailureReason())
+                .verifierVersion(r.getVerifierVersion())
+                .sourceAuthority(r.getSourceAuthority() != null ? r.getSourceAuthority() : "CURATED_REFERENCE")
                 .relevance(c.taskRelationship != null ? c.taskRelationship.name() : c.skillRelevance.name())
                 .coverage(c.coverage)
                 .whyRecommended(c.whyRecommended)

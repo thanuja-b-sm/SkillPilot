@@ -1,0 +1,3448 @@
+{
+  "schema_version": "phase4-ict-expansion-v1.0",
+  "source_release": "O*NET 31.1 (December 2026 Release)",
+  "license": "CC BY 4.0",
+  "attribution": "O*NET 31.1 Database, USDOL/ETA. Used under CC BY 4.0.",
+  "publication_status": "PENDING_REVIEW",
+  "summary": {
+    "existing_active_careers_preserved": 12,
+    "new_career_candidates": 26,
+    "missing_source_codes": [],
+    "riasec_profiles_complete_6_of_6": 26,
+    "riasec_profiles_pending_review": 26,
+    "unique_onet_source_skills": 10,
+    "career_skill_candidate_links": 260,
+    "auto_published_count": 0,
+    "rejected_or_out_of_scope_count": 5
+  },
+  "rejected_or_out_of_scope": [
+    {
+      "onet_soc_code": "15-1299.00",
+      "reason": "Catch-all bucket 'Computer Occupations, All Other' (no RIASEC profile)"
+    },
+    {
+      "onet_soc_code": "15-2099.00",
+      "reason": "Catch-all bucket 'Mathematical Science Occupations, All Other' (no RIASEC profile)"
+    },
+    {
+      "onet_soc_code": "15-1299.03",
+      "reason": "Non-core ICT: Document Management Specialists"
+    },
+    {
+      "onet_soc_code": "15-2051.02",
+      "reason": "Domain niche: Clinical Data Managers"
+    },
+    {
+      "onet_soc_code": "15-2099.01",
+      "reason": "Life-sciences niche: Bioinformatics Technicians"
+    }
+  ],
+  "candidates": [
+    {
+      "canonical_career_id": "computer-systems-analyst",
+      "onet_soc_code": "15-1211.00",
+      "title": "Computer Systems Analysts",
+      "category": "Systems & Architecture",
+      "description": "Analyze science, engineering, business, and other data processing problems to develop and implement solutions to complex applications problems, system administration issues, or network concerns. Perform systems management and integration functions, improve existing computer systems, and review computer system capabilities, workflow, and schedule limitations. May analyze or recommend commercially available software.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.98,
+        "C": 5.93,
+        "E": 2.23,
+        "I": 6.39,
+        "R": 3.27,
+        "S": 1.91
+      },
+      "riasec_normalized_0_100": {
+        "A": 16.33,
+        "C": 82.17,
+        "E": 20.5,
+        "I": 89.83,
+        "R": 37.83,
+        "S": 15.17
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 2.25,
+          "onet_level_lv": 1.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.62,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "computer-information-research-scientist",
+      "onet_soc_code": "15-1221.00",
+      "title": "Computer and Information Research Scientists",
+      "category": "AI & Research",
+      "description": "Conduct research into fundamental computer and information science as theorists, designers, or inventors. Develop solutions to problems in the field of computer hardware and software.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 2.95,
+        "C": 4.8,
+        "E": 2.49,
+        "I": 7.0,
+        "R": 3.74,
+        "S": 2.0
+      },
+      "riasec_normalized_0_100": {
+        "A": 32.5,
+        "C": 63.33,
+        "E": 24.83,
+        "I": 100.0,
+        "R": 45.67,
+        "S": 16.67
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 4.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 4.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 4.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "computer-network-support-specialist",
+      "onet_soc_code": "15-1231.00",
+      "title": "Computer Network Support Specialists",
+      "category": "Networks & Support",
+      "description": "Analyze, test, troubleshoot, and evaluate existing network systems, such as local area networks (LAN), wide area networks (WAN), cloud networks, servers, and other data communications networks. Perform network maintenance to ensure networks operate correctly with minimal interruption.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.0,
+        "C": 5.45,
+        "E": 2.64,
+        "I": 4.61,
+        "R": 4.38,
+        "S": 2.28
+      },
+      "riasec_normalized_0_100": {
+        "A": 0.0,
+        "C": 74.17,
+        "E": 27.33,
+        "I": 60.17,
+        "R": 56.33,
+        "S": 21.33
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 2.12,
+          "onet_level_lv": 2.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 1.88,
+          "onet_level_lv": 1.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 3.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 2.62,
+          "onet_level_lv": 3.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "computer-user-support-specialist",
+      "onet_soc_code": "15-1232.00",
+      "title": "Computer User Support Specialists",
+      "category": "IT Support & Operations",
+      "description": "Provide technical assistance to computer users. Answer questions or resolve computer problems for clients in person, via telephone, or electronically. May provide assistance concerning the use of computer hardware and software, including printing, installation, word processing, electronic mail, and operating systems.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.0,
+        "C": 6.02,
+        "E": 2.36,
+        "I": 3.77,
+        "R": 4.13,
+        "S": 3.31
+      },
+      "riasec_normalized_0_100": {
+        "A": 0.0,
+        "C": 83.67,
+        "E": 22.67,
+        "I": 46.17,
+        "R": 52.17,
+        "S": 38.5
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 2.25,
+          "onet_level_lv": 2.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 1.75,
+          "onet_level_lv": 1.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "computer-network-architect",
+      "onet_soc_code": "15-1241.00",
+      "title": "Computer Network Architects",
+      "category": "Networks & Infrastructure",
+      "description": "Design and implement computer and information networks, such as local area networks (LAN), wide area networks (WAN), intranets, extranets, and other data communications networks. Perform network modeling, analysis, and planning, including analysis of capacity needs for network infrastructures. May also design network and computer security measures. May research and recommend network and data communications hardware and software.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 2.25,
+        "C": 5.06,
+        "E": 3.2,
+        "I": 5.28,
+        "R": 4.04,
+        "S": 2.17
+      },
+      "riasec_normalized_0_100": {
+        "A": 20.83,
+        "C": 67.67,
+        "E": 36.67,
+        "I": 71.33,
+        "R": 50.67,
+        "S": 19.5
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.62,
+          "onet_level_lv": 3.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 2.12,
+          "onet_level_lv": 1.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 4.12,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "database-administrator",
+      "onet_soc_code": "15-1242.00",
+      "title": "Database Administrators",
+      "category": "Data & Databases",
+      "description": "Administer, test, and implement computer databases, applying knowledge of database management systems. Coordinate changes to computer databases. Identify, investigate, and resolve database performance issues, database capacity, and database scalability. May plan, coordinate, and implement security measures to safeguard computer databases.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.2,
+        "C": 6.61,
+        "E": 2.94,
+        "I": 4.83,
+        "R": 2.83,
+        "S": 2.29
+      },
+      "riasec_normalized_0_100": {
+        "A": 3.33,
+        "C": 93.5,
+        "E": 32.33,
+        "I": 63.83,
+        "R": 30.5,
+        "S": 21.5
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 4.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 2.0,
+          "onet_level_lv": 1.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "database-architect",
+      "onet_soc_code": "15-1243.00",
+      "title": "Database Architects",
+      "category": "Data & Databases",
+      "description": "Design strategies for enterprise databases, data warehouse systems, and multidimensional networks. Set standards for database operations, programming, query processes, and security. Model, design, and construct large relational databases or data warehouses. Create and optimize data models for warehouse infrastructure and workflow. Integrate new systems with existing warehouse structure and refine system performance and functionality.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 2.16,
+        "C": 6.12,
+        "E": 2.68,
+        "I": 5.63,
+        "R": 2.63,
+        "S": 1.91
+      },
+      "riasec_normalized_0_100": {
+        "A": 19.33,
+        "C": 85.33,
+        "E": 28.0,
+        "I": 77.17,
+        "R": 27.17,
+        "S": 15.17
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 1.88,
+          "onet_level_lv": 1.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 2.88,
+          "onet_level_lv": 3.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "data-warehousing-specialist",
+      "onet_soc_code": "15-1243.01",
+      "title": "Data Warehousing Specialists",
+      "category": "Data & Databases",
+      "description": "Design, model, or implement corporate data warehousing activities. Program and configure warehouses of database information and provide support to warehouse users.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.62,
+        "C": 6.38,
+        "E": 3.05,
+        "I": 4.79,
+        "R": 2.93,
+        "S": 2.03
+      },
+      "riasec_normalized_0_100": {
+        "A": 10.33,
+        "C": 89.67,
+        "E": 34.17,
+        "I": 63.17,
+        "R": 32.17,
+        "S": 17.17
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 1.88,
+          "onet_level_lv": null,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 2.62,
+          "onet_level_lv": 2.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 2.88,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "network-systems-administrator",
+      "onet_soc_code": "15-1244.00",
+      "title": "Network and Computer Systems Administrators",
+      "category": "Networks & Infrastructure",
+      "description": "Install, configure, and maintain an organization's local area network (LAN), wide area network (WAN), data communications network, operating systems, and physical and virtual servers. Perform system monitoring and verify the integrity and availability of hardware, network, and server resources and systems. Review system and application logs and verify completion of scheduled jobs, including system backups. Analyze network and server resource consumption and control user access. Install and upgrade software and maintain software licenses. May assist in network modeling, analysis, planning, and coordination between network and data communications hardware and software.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.0,
+        "C": 6.18,
+        "E": 3.46,
+        "I": 4.04,
+        "R": 4.19,
+        "S": 2.22
+      },
+      "riasec_normalized_0_100": {
+        "A": 0.0,
+        "C": 86.33,
+        "E": 41.0,
+        "I": 50.67,
+        "R": 53.17,
+        "S": 20.33
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 2.75,
+          "onet_level_lv": 2.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 2.12,
+          "onet_level_lv": 2.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "software-qa-analyst-tester",
+      "onet_soc_code": "15-1253.00",
+      "title": "Software Quality Assurance Analysts and Testers",
+      "category": "Quality Assurance",
+      "description": "Develop and execute software tests to identify software problems and their causes. Test system modifications to prepare for implementation. Document software and application defects using a bug tracking system and report defects to software or web developers. Create and maintain databases of known defects. May participate in software design reviews to provide input on functional requirements, operational characteristics, product designs, and schedules.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.69,
+        "C": 5.67,
+        "E": 1.57,
+        "I": 5.76,
+        "R": 3.8,
+        "S": 1.53
+      },
+      "riasec_normalized_0_100": {
+        "A": 11.5,
+        "C": 77.83,
+        "E": 9.5,
+        "I": 79.33,
+        "R": 46.67,
+        "S": 8.83
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 2.75,
+          "onet_level_lv": 2.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 2.75,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 2.88,
+          "onet_level_lv": 3.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.62,
+          "onet_level_lv": 3.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "penetration-tester",
+      "onet_soc_code": "15-1299.04",
+      "title": "Penetration Testers",
+      "category": "Cybersecurity",
+      "description": "Evaluate network system security by conducting simulated internal and external cyberattacks using adversary tools and techniques. Attempt to breach and exploit critical systems and gain access to sensitive information to assess system security.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.31,
+        "C": 5.18,
+        "E": 2.1,
+        "I": 5.19,
+        "R": 3.91,
+        "S": 1.99
+      },
+      "riasec_normalized_0_100": {
+        "A": 5.17,
+        "C": 69.67,
+        "E": 18.33,
+        "I": 69.83,
+        "R": 48.5,
+        "S": 16.5
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 2.5,
+          "onet_level_lv": 2.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 1.5,
+          "onet_level_lv": null,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 4.38,
+          "onet_level_lv": 4.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.62,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 2.88,
+          "onet_level_lv": 3.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "information-security-engineer",
+      "onet_soc_code": "15-1299.05",
+      "title": "Information Security Engineers",
+      "category": "Cybersecurity",
+      "description": "Develop and oversee the implementation of information security procedures and policies. Build, maintain and upgrade security technology, such as firewalls, for the safe use of computer networks and the transmission and retrieval of information. Design and implement appropriate security controls to identify vulnerabilities and protect digital files and electronic infrastructures. Monitor and respond to computer security breaches, viruses, and intrusions, and perform forensic investigation. May oversee the assessment of information security systems.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.33,
+        "C": 6.06,
+        "E": 2.66,
+        "I": 5.54,
+        "R": 4.3,
+        "S": 1.83
+      },
+      "riasec_normalized_0_100": {
+        "A": 5.5,
+        "C": 84.33,
+        "E": 27.67,
+        "I": 75.67,
+        "R": 55.0,
+        "S": 13.83
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 4.12,
+          "onet_level_lv": 4.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.62,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 2.38,
+          "onet_level_lv": 2.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 1.75,
+          "onet_level_lv": null,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 2.88,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.62,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "digital-forensics-analyst",
+      "onet_soc_code": "15-1299.06",
+      "title": "Digital Forensics Analysts",
+      "category": "Cybersecurity",
+      "description": "Conduct investigations on computer-based crimes establishing documentary or physical evidence, such as digital media and logs associated with cyber intrusion incidents. Analyze digital evidence and investigate computer security incidents to derive information in support of system and network vulnerability mitigation. Preserve and present computer-related evidence in support of criminal, fraud, counterintelligence, or law enforcement investigations.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.69,
+        "C": 6.03,
+        "E": 2.71,
+        "I": 6.11,
+        "R": 3.2,
+        "S": 1.65
+      },
+      "riasec_normalized_0_100": {
+        "A": 11.5,
+        "C": 83.83,
+        "E": 28.5,
+        "I": 85.17,
+        "R": 36.67,
+        "S": 10.83
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 3.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 2.5,
+          "onet_level_lv": 2.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 1.62,
+          "onet_level_lv": null,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 3.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 2.88,
+          "onet_level_lv": 3.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "computer-systems-architect",
+      "onet_soc_code": "15-1299.08",
+      "title": "Computer Systems Engineers/Architects",
+      "category": "Systems & Architecture",
+      "description": "Design and develop solutions to complex applications problems, system administration issues, or network concerns. Perform systems management and integration functions.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.88,
+        "C": 5.76,
+        "E": 3.03,
+        "I": 5.46,
+        "R": 4.1,
+        "S": 2.1
+      },
+      "riasec_normalized_0_100": {
+        "A": 14.67,
+        "C": 79.33,
+        "E": 33.83,
+        "I": 74.33,
+        "R": 51.67,
+        "S": 18.33
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.62,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "it-project-manager",
+      "onet_soc_code": "15-1299.09",
+      "title": "Information Technology Project Managers",
+      "category": "IT Management & Delivery",
+      "description": "Plan, initiate, and manage information technology (IT) projects. Lead and guide the work of technical staff. Serve as liaison between business and technical aspects of projects. Plan project stages and assess business implications for each stage. Monitor progress to assure deadlines, standards, and cost targets are met.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.77,
+        "C": 5.31,
+        "E": 5.91,
+        "I": 3.87,
+        "R": 1.73,
+        "S": 2.67
+      },
+      "riasec_normalized_0_100": {
+        "A": 12.83,
+        "C": 71.83,
+        "E": 81.83,
+        "I": 47.83,
+        "R": 12.17,
+        "S": 27.83
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 2.88,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 2.12,
+          "onet_level_lv": 1.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 4.12,
+          "onet_level_lv": 4.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.62,
+          "onet_level_lv": 4.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "it-systems-manager",
+      "onet_soc_code": "11-3021.00",
+      "title": "Computer and Information Systems Managers",
+      "category": "IT Management & Delivery",
+      "description": "Plan, direct, or coordinate activities in such fields as electronic data processing, information systems, systems analysis, and computer programming.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.47,
+        "C": 5.94,
+        "E": 5.09,
+        "I": 4.49,
+        "R": 2.68,
+        "S": 2.35
+      },
+      "riasec_normalized_0_100": {
+        "A": 7.83,
+        "C": 82.33,
+        "E": 68.17,
+        "I": 58.17,
+        "R": 28.0,
+        "S": 22.5
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 1.75,
+          "onet_level_lv": 1.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 4.12,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "health-informatics-specialist",
+      "onet_soc_code": "15-1211.01",
+      "title": "Health Informatics Specialists",
+      "category": "Applied Informatics",
+      "description": "Apply knowledge of nursing and informatics to assist in the design, development, and ongoing modification of computerized health care systems. May educate staff and assist in problem solving to promote the implementation of the health care system.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.99,
+        "C": 4.71,
+        "E": 2.08,
+        "I": 6.29,
+        "R": 2.84,
+        "S": 4.52
+      },
+      "riasec_normalized_0_100": {
+        "A": 16.5,
+        "C": 61.83,
+        "E": 18.0,
+        "I": 88.17,
+        "R": 30.67,
+        "S": 58.67
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 4.38,
+          "onet_level_lv": 4.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 2.12,
+          "onet_level_lv": 2.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 4.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.62,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "telecommunications-engineer",
+      "onet_soc_code": "15-1241.01",
+      "title": "Telecommunications Engineering Specialists",
+      "category": "Networks & Infrastructure",
+      "description": "Design or configure wired, wireless, and satellite communications systems for voice, video, and data services. Supervise installation, service, and maintenance.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.9,
+        "C": 4.95,
+        "E": 3.07,
+        "I": 4.29,
+        "R": 4.54,
+        "S": 2.31
+      },
+      "riasec_normalized_0_100": {
+        "A": 15.0,
+        "C": 65.83,
+        "E": 34.5,
+        "I": 54.83,
+        "R": 59.0,
+        "S": 21.83
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.62,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 3.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 2.88,
+          "onet_level_lv": 3.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 1.62,
+          "onet_level_lv": 1.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 2.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "computer-programmer",
+      "onet_soc_code": "15-1251.00",
+      "title": "Computer Programmers",
+      "category": "Software Engineering",
+      "description": "Create, modify, and test the code and scripts that allow computer applications to run. Work from specifications drawn up by software and web developers or other individuals. May develop and write computer programs to store, locate, and retrieve specific documents, data, and information.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 2.51,
+        "C": 5.92,
+        "E": 2.09,
+        "I": 5.1,
+        "R": 3.37,
+        "S": 1.98
+      },
+      "riasec_normalized_0_100": {
+        "A": 25.17,
+        "C": 82.0,
+        "E": 18.17,
+        "I": 68.33,
+        "R": 39.5,
+        "S": 16.33
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 2.75,
+          "onet_level_lv": 2.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 2.38,
+          "onet_level_lv": 2.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "web-developer",
+      "onet_soc_code": "15-1254.00",
+      "title": "Web Developers",
+      "category": "Web & Frontend",
+      "description": "Develop and implement websites, web applications, application databases, and interactive web interfaces. Evaluate code to ensure that it is properly structured, meets industry standards, and is compatible with browsers and devices. Optimize website performance, scalability, and server-side code and processes. May develop website infrastructure and integrate websites with other computer applications.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 3.13,
+        "C": 5.03,
+        "E": 2.96,
+        "I": 5.01,
+        "R": 2.98,
+        "S": 2.22
+      },
+      "riasec_normalized_0_100": {
+        "A": 35.5,
+        "C": 67.17,
+        "E": 32.67,
+        "I": 66.83,
+        "R": 33.0,
+        "S": 20.33
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 3.62,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 2.75,
+          "onet_level_lv": 2.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 2.0,
+          "onet_level_lv": 2.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 2.88,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "web-administrator",
+      "onet_soc_code": "15-1299.01",
+      "title": "Web Administrators",
+      "category": "IT Support & Operations",
+      "description": "Manage web environment design, deployment, development and maintenance activities. Perform testing and quality assurance of web sites and web applications.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 2.42,
+        "C": 5.54,
+        "E": 3.77,
+        "I": 4.41,
+        "R": 2.45,
+        "S": 2.27
+      },
+      "riasec_normalized_0_100": {
+        "A": 23.67,
+        "C": 75.67,
+        "E": 46.17,
+        "I": 56.83,
+        "R": 24.17,
+        "S": 21.17
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 2.12,
+          "onet_level_lv": 2.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 2.12,
+          "onet_level_lv": 2.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "gis-technologist",
+      "onet_soc_code": "15-1299.02",
+      "title": "Geographic Information Systems Technologists and Technicians",
+      "category": "Applied Informatics",
+      "description": "Assist scientists or related professionals in building, maintaining, modifying, or using geographic information systems (GIS) databases. May also perform some custom application development or provide user support.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 2.31,
+        "C": 5.88,
+        "E": 1.93,
+        "I": 5.19,
+        "R": 4.26,
+        "S": 1.93
+      },
+      "riasec_normalized_0_100": {
+        "A": 21.83,
+        "C": 81.33,
+        "E": 15.5,
+        "I": 69.83,
+        "R": 54.33,
+        "S": 15.5
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 3.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 3.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 2.62,
+          "onet_level_lv": 3.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 2.38,
+          "onet_level_lv": null,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.62,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 2.62,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.38,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "blockchain-engineer",
+      "onet_soc_code": "15-1299.07",
+      "title": "Blockchain Engineers",
+      "category": "Distributed Systems",
+      "description": "Maintain and support distributed and decentralized blockchain-based networks or block-chain applications such as cryptocurrency exchange, payment processing, document sharing, and digital voting. Design and deploy secure block-chain design patterns and solutions over geographically distributed networks using advanced technologies. May assist with infrastructure setup and testing for application transparency and security.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 2.07,
+        "C": 5.69,
+        "E": 3.39,
+        "I": 5.28,
+        "R": 3.4,
+        "S": 1.57
+      },
+      "riasec_normalized_0_100": {
+        "A": 17.83,
+        "C": 78.17,
+        "E": 39.83,
+        "I": 71.33,
+        "R": 40.0,
+        "S": 9.5
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 3.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 2.38,
+          "onet_level_lv": null,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 2.62,
+          "onet_level_lv": 3.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "video-game-designer",
+      "onet_soc_code": "15-1255.01",
+      "title": "Video Game Designers",
+      "category": "Interactive & Design",
+      "description": "Design core features of video games. Specify innovative game and role-play mechanics, story lines, and character biographies. Create and maintain design documentation. Guide and collaborate with production staff to produce games as designed.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 6.38,
+        "C": 3.85,
+        "E": 3.92,
+        "I": 4.15,
+        "R": 2.77,
+        "S": 2.3
+      },
+      "riasec_normalized_0_100": {
+        "A": 89.67,
+        "C": 47.5,
+        "E": 48.67,
+        "I": 52.5,
+        "R": 29.5,
+        "S": 21.67
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 2.88,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 1.38,
+          "onet_level_lv": 0.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.5,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 2.88,
+          "onet_level_lv": 3.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "computer-hardware-engineer",
+      "onet_soc_code": "17-2061.00",
+      "title": "Computer Hardware Engineers",
+      "category": "Systems & Architecture",
+      "description": "Research, design, develop, or test computer or computer-related equipment for commercial, industrial, military, or scientific use. May supervise the manufacturing and installation of computer or computer-related equipment and components.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 1.83,
+        "C": 5.37,
+        "E": 1.98,
+        "I": 5.56,
+        "R": 5.69,
+        "S": 1.82
+      },
+      "riasec_normalized_0_100": {
+        "A": 13.83,
+        "C": 72.83,
+        "E": 16.33,
+        "I": 76.0,
+        "R": 78.17,
+        "S": 13.67
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.5,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.88,
+          "onet_level_lv": 4.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.38,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 2.88,
+          "onet_level_lv": 3.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 4.0,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 4.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 2.88,
+          "onet_level_lv": 3.12,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.12,
+          "onet_level_lv": 3.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    },
+    {
+      "canonical_career_id": "technical-writer",
+      "onet_soc_code": "27-3042.00",
+      "title": "Technical Writers",
+      "category": "Product & Documentation",
+      "description": "Write technical materials, such as equipment manuals, appendices, or operating and maintenance instructions. May assist in layout work.",
+      "source_provider": "ONET",
+      "source_release": "31.1",
+      "source_scale_riasec": "ONET_1_7",
+      "review_status": "PENDING_REVIEW",
+      "riasec_raw_1_7": {
+        "A": 4.23,
+        "C": 5.32,
+        "E": 1.97,
+        "I": 3.69,
+        "R": 2.78,
+        "S": 2.01
+      },
+      "riasec_normalized_0_100": {
+        "A": 53.83,
+        "C": 72.0,
+        "E": 16.17,
+        "I": 44.83,
+        "R": 29.67,
+        "S": 16.83
+      },
+      "riasec_dimensions_present": 6,
+      "source_skills_count": 10,
+      "source_skills": [
+        {
+          "source_element_id": "2.A.1.a",
+          "source_label": "Reading Comprehension",
+          "onet_importance_im": 4.12,
+          "onet_level_lv": 4.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.b",
+          "source_label": "Active Listening",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.c",
+          "source_label": "Writing",
+          "onet_importance_im": 4.88,
+          "onet_level_lv": 5.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.d",
+          "source_label": "Speaking",
+          "onet_importance_im": 3.75,
+          "onet_level_lv": 3.75,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.e",
+          "source_label": "Mathematics",
+          "onet_importance_im": 1.62,
+          "onet_level_lv": 0.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.1.f",
+          "source_label": "Science",
+          "onet_importance_im": 1.25,
+          "onet_level_lv": 0.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.a",
+          "source_label": "Critical Thinking",
+          "onet_importance_im": 3.62,
+          "onet_level_lv": 3.88,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.b",
+          "source_label": "Active Learning",
+          "onet_importance_im": 3.25,
+          "onet_level_lv": 3.62,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.c",
+          "source_label": "Learning Strategies",
+          "onet_importance_im": 2.5,
+          "onet_level_lv": 2.25,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        },
+        {
+          "source_element_id": "2.A.2.d",
+          "source_label": "Monitoring",
+          "onet_importance_im": 3.0,
+          "onet_level_lv": 3.0,
+          "skillpilot_required_level": null,
+          "skillpilot_is_essential": null,
+          "review_status": "PENDING_REVIEW",
+          "mapping_confidence": "SOURCE_UNMAPPED"
+        }
+      ]
+    }
+  ]
+}

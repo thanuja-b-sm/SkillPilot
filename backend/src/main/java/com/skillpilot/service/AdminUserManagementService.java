@@ -1,5 +1,6 @@
 package com.skillpilot.service;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.skillpilot.entity.*;
 import com.skillpilot.exception.BadRequestException;
 import com.skillpilot.exception.ResourceNotFoundException;
@@ -36,7 +37,9 @@ public class AdminUserManagementService {
         private final String name;
         private final String email;
         private final String role;
+        @JsonProperty("isActive")
         private final boolean isActive;
+        @JsonProperty("isVerified")
         private final boolean isVerified;
         private final String targetCareerTitle;
         private final int activeRoadmapsCount;
@@ -52,7 +55,9 @@ public class AdminUserManagementService {
         private final String name;
         private final String email;
         private final String role;
+        @JsonProperty("isActive")
         private final boolean isActive;
+        @JsonProperty("isVerified")
         private final boolean isVerified;
         private final String title;
         private final String education;
@@ -139,6 +144,9 @@ public class AdminUserManagementService {
         }
 
         boolean before = Boolean.TRUE.equals(targetUser.getIsActive());
+        if (before == active) {
+            return getUserDetail(userId);
+        }
         targetUser.setIsActive(active);
         targetUser.setUpdatedAt(LocalDateTime.now());
         userRepository.save(targetUser);

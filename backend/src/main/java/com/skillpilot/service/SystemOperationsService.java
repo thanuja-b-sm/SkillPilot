@@ -1,11 +1,12 @@
 package com.skillpilot.service;
 
 import com.skillpilot.entity.CareerDatasetVersion;
-import com.skillpilot.entity.MatchingConfiguration;
 import com.skillpilot.entity.SystemMaintenanceState;
 import com.skillpilot.entity.User;
+import com.skillpilot.entity.guidance.Phase4ScoringConfiguration;
 import com.skillpilot.exception.BadRequestException;
 import com.skillpilot.repository.*;
+import com.skillpilot.repository.guidance.Phase4ScoringConfigurationRepository;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -30,14 +31,14 @@ import java.util.Map;
 public class SystemOperationsService {
 
     private final SystemMaintenanceStateRepository maintenanceStateRepository;
-    private final MatchingConfigGovernanceService matchingConfigGovernanceService;
+    private final Phase4ScoringConfigurationRepository phase4ScoringConfigRepository;
     private final CareerDatasetVersionRepository datasetVersionRepository;
     private final CareerRepository careerRepository;
     private final SkillRepository skillRepository;
     private final QuestionRepository questionRepository;
     private final LearningResourceRepository learningResourceRepository;
     private final UserRepository userRepository;
-    private final RecommendationRunRepository recommendationRunRepository;
+    private final com.skillpilot.repository.guidance.Phase4GuidanceEvaluationRepository phase4EvaluationRepository;
     private final RoadmapRepository roadmapRepository;
     private final SupportTicketRepository supportTicketRepository;
     private final SystemErrorEventRepository errorEventRepository;
@@ -157,10 +158,16 @@ public class SystemOperationsService {
         }
 
         // 3. Versions
-        MatchingConfiguration config = matchingConfigGovernanceService.getActiveConfiguration();
+        Phase4ScoringConfiguration activeConfig = phase4ScoringConfigRepository.findFirstByIsActiveTrue().orElse(null);
+        String activeAlgorithmVersion = activeConfig != null
+                ? activeConfig.getSuitabilityVersion() + " / " + activeConfig.getReadinessVersion()
+                : "Unavailable";
+        String activeConfigVersion = activeConfig != null
+                ? activeConfig.getConfigVersion()
+                : "Unavailable";
         String activeDataset = datasetVersionRepository.findFirstByStatusOrderByPublishedAtDesc("ACTIVE")
                 .map(CareerDatasetVersion::getVersion)
-                .orElse("golden-2026.10");
+                .orElse("Unavailable");
 
         // 4. Counts
         Map<String, Long> counts = new LinkedHashMap<>();
@@ -183,8 +190,8 @@ public class SystemOperationsService {
                 .databaseLatencyMs(dbLatencyMs)
                 .isMaintenanceMode(maint.isMaintenanceMode())
                 .maintenanceMessage(maint.getMaintenanceMessage())
-                .activeAlgorithmVersion(config.getAlgorithmVersion())
-                .activeConfigVersion(config.getVersion())
+                .activeAlgorithmVersion(activeAlgorithmVersion)
+                .activeConfigVersion(activeConfigVersion)
                 .activeDatasetVersion(activeDataset)
                 .masterDataCounts(counts)
                 .build();
@@ -207,7 +214,7 @@ public class SystemOperationsService {
                 .activeQuestions(questionRepository.countByIsActiveTrue())
                 .totalResources(learningResourceRepository.count())
                 .activeResources(learningResourceRepository.findAll().stream().filter(r -> "ACTIVE".equalsIgnoreCase(r.getStatus() != null ? r.getStatus().name() : "")).count())
-                .totalRecommendationRuns(recommendationRunRepository.count())
+                .totalRecommendationRuns(phase4EvaluationRepository.count())
                 .totalRoadmaps(roadmapRepository.count())
                 .openTickets(supportTicketRepository.countByStatus("OPEN"))
                 .unresolvedErrors(errorEventRepository.countByIsResolvedFalse())

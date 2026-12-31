@@ -22,4 +22,7 @@ public class RoadmapTaskResponse {
     private LocalDateTime completedAt;
     private LocalDateTime skippedAt;
     private String note;
+    private String sourceRequirementSkillId;
+    private String learningOutcome;
+    private String effortProvenance;
 }

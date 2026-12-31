@@ -3,8 +3,6 @@ import { useApp } from '../../../context/AppContext';
 import { adminApi, CareerImpactData, SkillImpactData } from '../../../api';
 import { Career, SkillMeta, QuestionItem } from '../../../types';
 import {
-  MatchingConfigData,
-  MatchingConfigPublishPayload,
   DatasetIntegrityReport,
   SystemHealthStatus,
   SystemMetricsSummary,
@@ -43,11 +41,6 @@ export function useAdminCenter() {
   const [skills, setSkills] = useState<SkillMeta[]>([]);
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
   const [isLoadingMasterData, setIsLoadingMasterData] = useState(false);
-
-  // --- MATCHING CONFIGURATION STATE ---
-  const [activeConfig, setActiveConfig] = useState<MatchingConfigData | null>(null);
-  const [configHistory, setConfigHistory] = useState<MatchingConfigData[]>([]);
-  const [isLoadingConfig, setIsLoadingConfig] = useState(false);
 
   // --- DATASET INTEGRITY STATE ---
   const [integrityReport, setIntegrityReport] = useState<DatasetIntegrityReport | null>(null);
@@ -268,37 +261,6 @@ export function useAdminCenter() {
   }, [refreshSkills, showToast]);
 
   // =========================================================================
-  // MATCHING CONFIGURATION
-  // =========================================================================
-  const refreshConfig = useCallback(async () => {
-    if (!isAdmin) return;
-    setIsLoadingConfig(true);
-    try {
-      const data = await adminApi.getMatchingConfig();
-      if (data) {
-        setActiveConfig(data.active);
-        setConfigHistory(data.history || []);
-      }
-    } catch (err) {
-      console.warn('Failed to load matching config:', err);
-    } finally {
-      setIsLoadingConfig(false);
-    }
-  }, [isAdmin]);
-
-  const publishConfig = useCallback(async (payload: MatchingConfigPublishPayload) => {
-    try {
-      const published = await adminApi.publishMatchingConfig(payload);
-      await refreshConfig();
-      showToast(`Matching Configuration published: ${published.version}`, 'success');
-      return published;
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Configuration publish failed', 'error');
-      throw err;
-    }
-  }, [refreshConfig, showToast]);
-
-  // =========================================================================
   // DATASET INTEGRITY
   // =========================================================================
   const runIntegrityChecks = useCallback(async () => {
@@ -392,11 +354,10 @@ export function useAdminCenter() {
     if (isAdmin) {
       refreshOverview();
       refreshMasterData();
-      refreshConfig();
       loadTickets();
       searchUsers('', 'ALL', undefined, 0, 20);
     }
-  }, [isAdmin, refreshOverview, refreshMasterData, refreshConfig, loadTickets, searchUsers]);
+  }, [isAdmin, refreshOverview, refreshMasterData, loadTickets, searchUsers]);
 
   return {
     isAdmin,
@@ -435,12 +396,6 @@ export function useAdminCenter() {
     updateSkill,
     activateSkill,
     deleteSkill,
-    // Matching Config
-    activeConfig,
-    configHistory,
-    isLoadingConfig,
-    refreshConfig,
-    publishConfig,
     // Dataset Integrity
     integrityReport,
     isValidatingIntegrity,

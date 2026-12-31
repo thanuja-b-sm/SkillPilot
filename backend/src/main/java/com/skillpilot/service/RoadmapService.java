@@ -2,6 +2,8 @@ package com.skillpilot.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.skillpilot.config.RoadmapProperties;
+import com.skillpilot.dto.guidance.Phase4Dtos.TargetGapAnalysisDto;
 import com.skillpilot.dto.request.MilestoneProgressUpdateRequest;
 import com.skillpilot.dto.request.RoadmapGenerateRequest;
 import com.skillpilot.dto.request.RoadmapPreferencesRequest;
@@ -12,15 +14,21 @@ import com.skillpilot.dto.request.TaskNoteRequest;
 import com.skillpilot.dto.request.TaskSkipRequest;
 import com.skillpilot.dto.response.*;
 import com.skillpilot.entity.*;
+import com.skillpilot.entity.guidance.Phase4GuidanceEvaluation;
 import com.skillpilot.exception.BadRequestException;
 import com.skillpilot.exception.ForbiddenException;
 import com.skillpilot.exception.ResourceNotFoundException;
 import com.skillpilot.repository.*;
+import com.skillpilot.repository.guidance.Phase4GuidanceEvaluationRepository;
+import com.skillpilot.service.guidance.CareerReadinessEngine;
+import com.skillpilot.service.guidance.Phase4GuidanceEvaluationService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -38,12 +46,13 @@ public class RoadmapService {
     private final RoadmapTaskRepository roadmapTaskRepository;
     private final RoadmapActivityRepository roadmapActivityRepository;
     private final UserRepository userRepository;
-    private final UserSkillRepository userSkillRepository;
     private final SkillRepository skillRepository;
-    private final SkillGapService skillGapService;
+    private final Phase4GuidanceEvaluationService phase4GuidanceEvaluationService;
+    private final Phase4GuidanceEvaluationRepository phase4GuidanceEvaluationRepository;
     private final RoadmapGenerationEngine roadmapGenerationEngine;
     private final ObjectMapper objectMapper;
     private final SkillPrerequisiteRepository prerequisiteRepository;
+    private final RoadmapProperties roadmapProperties;
     @Autowired(required = false)
     private com.skillpilot.service.analytics.ProductAnalyticsService analyticsService;
 
@@ -56,12 +65,13 @@ public class RoadmapService {
             RoadmapTaskRepository roadmapTaskRepository,
             RoadmapActivityRepository roadmapActivityRepository,
             UserRepository userRepository,
-            UserSkillRepository userSkillRepository,
             SkillRepository skillRepository,
-            SkillGapService skillGapService,
+            Phase4GuidanceEvaluationService phase4GuidanceEvaluationService,
+            Phase4GuidanceEvaluationRepository phase4GuidanceEvaluationRepository,
             RoadmapGenerationEngine roadmapGenerationEngine,
             ObjectMapper objectMapper,
-            SkillPrerequisiteRepository prerequisiteRepository) {
+            SkillPrerequisiteRepository prerequisiteRepository,
+            RoadmapProperties roadmapProperties) {
         this.userTargetCareerRepository = userTargetCareerRepository;
         this.roadmapRepository = roadmapRepository;
         this.roadmapPhaseRepository = roadmapPhaseRepository;
@@ -69,15 +79,16 @@ public class RoadmapService {
         this.roadmapTaskRepository = roadmapTaskRepository;
         this.roadmapActivityRepository = roadmapActivityRepository;
         this.userRepository = userRepository;
-        this.userSkillRepository = userSkillRepository;
         this.skillRepository = skillRepository;
-        this.skillGapService = skillGapService;
+        this.phase4GuidanceEvaluationService = phase4GuidanceEvaluationService;
+        this.phase4GuidanceEvaluationRepository = phase4GuidanceEvaluationRepository;
         this.roadmapGenerationEngine = roadmapGenerationEngine;
         this.objectMapper = objectMapper;
         this.prerequisiteRepository = prerequisiteRepository;
+        this.roadmapProperties = roadmapProperties != null ? roadmapProperties : new RoadmapProperties();
     }
 
-    // Overloaded constructor for legacy test compatibility
+    // Overloaded constructor for focused unit tests
     public RoadmapService(
             UserTargetCareerRepository userTargetCareerRepository,
             RoadmapRepository roadmapRepository,
@@ -86,19 +97,36 @@ public class RoadmapService {
             RoadmapTaskRepository roadmapTaskRepository,
             RoadmapActivityRepository roadmapActivityRepository,
             UserRepository userRepository,
-            UserSkillRepository userSkillRepository,
             SkillRepository skillRepository,
-            SkillGapService skillGapService,
+            Phase4GuidanceEvaluationService phase4GuidanceEvaluationService,
             RoadmapGenerationEngine roadmapGenerationEngine,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            SkillPrerequisiteRepository prerequisiteRepository) {
         this(userTargetCareerRepository, roadmapRepository, roadmapPhaseRepository,
-             roadmapMilestoneRepository, roadmapTaskRepository, roadmapActivityRepository,
-             userRepository, userSkillRepository, skillRepository, skillGapService,
-             roadmapGenerationEngine, objectMapper, null);
+                roadmapMilestoneRepository, roadmapTaskRepository, roadmapActivityRepository,
+                userRepository, skillRepository, phase4GuidanceEvaluationService, null,
+                roadmapGenerationEngine, objectMapper, prerequisiteRepository, new RoadmapProperties());
     }
 
     @Transactional
     public CareerRoadmapResponse generateAndPersistRoadmap(String userId, Integer durationMonths, Integer weeklyHours) {
+        return generateAndPersistRoadmap(userId, durationMonths, weeklyHours, null);
+    }
+
+    @Transactional
+    public CareerRoadmapResponse generateAndPersistRoadmap(
+            String userId, Integer durationMonths, Integer weeklyHours, BigDecimal requestedBufferRatio) {
+        return generateAndPersistRoadmap(userId, durationMonths, weeklyHours, requestedBufferRatio, null, null);
+    }
+
+    @Transactional
+    public CareerRoadmapResponse generateAndPersistRoadmap(
+            String userId,
+            Integer durationMonths,
+            Integer weeklyHours,
+            BigDecimal requestedBufferRatio,
+            String desiredLevel,
+            String personalInstructions) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
 
@@ -122,25 +150,51 @@ public class RoadmapService {
             throw new BadRequestException("Weekly learning capacity must be between 2 and 60 hours.");
         }
 
+        BigDecimal bufferRatio;
+        try {
+            bufferRatio = roadmapProperties.resolveValidatedBufferRatio(requestedBufferRatio);
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException(ex.getMessage());
+        }
+
         // Persist user preferences
         user.setPreferredRoadmapDuration(duration);
         user.setWeeklyHoursAvailable(hours);
         userRepository.save(user);
 
-        // Fetch authoritative Skill Gap Analysis
-        SkillGapAnalysisResponse gapAnalysis = skillGapService.getSkillGapForTargetCareer(userId);
+        // Fetch authoritative Phase 4 target gap snapshot (never recalculates or creates a new evaluation)
+        TargetGapAnalysisDto gapAnalysis = requirePhase4Evaluation(userId);
 
-        // Archive any existing active roadmap
+        // Archive any existing active roadmap and link version lineage
         Optional<Roadmap> existingActiveOpt = roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, RoadmapStatus.ACTIVE);
-        existingActiveOpt.ifPresent(existing -> {
-            existing.setStatus(RoadmapStatus.ARCHIVED);
-            roadmapRepository.save(existing);
-        });
+        Roadmap superseded = existingActiveOpt.orElse(null);
+        int nextVersion = 1;
+        if (superseded != null) {
+            int prevVersion = superseded.getVersionNumber() != null ? superseded.getVersionNumber() : 1;
+            nextVersion = prevVersion + 1;
+            superseded.setStatus(RoadmapStatus.ARCHIVED);
+            roadmapRepository.save(superseded);
+        }
 
-        // Run deterministic generator
-        CareerRoadmapResponse generated = roadmapGenerationEngine.generateRoadmap(career, gapAnalysis, duration, hours);
+        // Run deterministic v7.0 personalized generator against Phase 4 gaps
+        CareerRoadmapResponse generated;
+        try {
+            generated = roadmapGenerationEngine.generateRoadmapFromPhase4(
+                    career, gapAnalysis, duration, hours, bufferRatio, desiredLevel, personalInstructions);
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException(ex.getMessage());
+        }
 
-        // Map and persist new Roadmap entity
+        String prefJson = null;
+        try {
+            if (generated.getPreferenceSignals() != null && !generated.getPreferenceSignals().isEmpty()) {
+                prefJson = objectMapper.writeValueAsString(generated.getPreferenceSignals());
+            }
+        } catch (Exception ignored) {}
+
+        Phase4GuidanceEvaluation sourceEval = resolveEvaluationEntity(gapAnalysis.evaluationId());
+
+        // Map and persist new Roadmap entity with full Phase 4 & personalization lineage
         Roadmap roadmap = Roadmap.builder()
                 .id(UUID.randomUUID().toString())
                 .user(user)
@@ -155,9 +209,24 @@ public class RoadmapService {
                 .expectedEndDate(generated.getExpectedEndDate())
                 .status(RoadmapStatus.ACTIVE)
                 .algorithmVersion(RoadmapGenerationEngine.ALGORITHM_VERSION)
-                .sourceGapSnapshot(buildCurrentGapSnapshot(career.getId(), gapAnalysis))
+                .sourceGapSnapshot(buildPhase4GapSnapshot(career.getId(), gapAnalysis, generated.getDeferredGaps()))
                 .gapFingerprint(generated.getGapFingerprint())
                 .adaptiveStatus("ON_TRACK")
+                .sourceEvaluation(sourceEval)
+                .sourceSnapshotSha256(gapAnalysis.inputSnapshotSha256())
+                .sourceConfigVersion(gapAnalysis.configVersion())
+                .capacityBufferRatio(bufferRatio)
+                .versionNumber(nextVersion)
+                .supersedesRoadmap(superseded)
+                .startingLevel(generated.getStartingLevel())
+                .desiredLevel(generated.getDesiredLevel())
+                .personalInstructions(generated.getPersonalInstructions())
+                .structuredPreferencesJson(prefJson)
+                .feasibilityStatus(generated.getFeasibilityStatus())
+                .estimatedRequiredHours(generated.getEstimatedRequiredHours() != null
+                        ? BigDecimal.valueOf(generated.getEstimatedRequiredHours()).setScale(1, RoundingMode.HALF_UP)
+                        : null)
+                .planningRationale(generated.getPlanningRationale())
                 .build();
 
         List<RoadmapPhase> phaseEntities = new ArrayList<>();
@@ -201,6 +270,11 @@ public class RoadmapService {
                 List<RoadmapTask> taskEntities = new ArrayList<>();
                 for (RoadmapTaskResponse tr : mr.getTasks()) {
                     RoadmapTaskType type = RoadmapTaskType.valueOf(tr.getTaskType().toUpperCase());
+                    Skill reqSkill = null;
+                    if (tr.getSourceRequirementSkillId() != null) {
+                        reqSkill = skillCache.computeIfAbsent(tr.getSourceRequirementSkillId(),
+                                id -> skillRepository.findById(id).orElse(null));
+                    }
                     RoadmapTask task = RoadmapTask.builder()
                             .id(UUID.randomUUID().toString())
                             .milestone(milestone)
@@ -211,6 +285,9 @@ public class RoadmapService {
                             .estimatedHours(tr.getEstimatedHours())
                             .plannedWeek(tr.getPlannedWeek())
                             .status(RoadmapItemStatus.NOT_STARTED)
+                            .sourceRequirementSkill(reqSkill)
+                            .learningOutcome(tr.getLearningOutcome())
+                            .effortProvenance(tr.getEffortProvenance())
                             .build();
                     taskEntities.add(task);
                 }
@@ -224,10 +301,10 @@ public class RoadmapService {
 
         Roadmap savedRoadmap = roadmapRepository.save(roadmap);
 
-        // Record activity
         recordActivity(savedRoadmap, null, RoadmapActivityType.ROADMAP_CREATED,
-                String.format("{\"durationMonths\":%d,\"weeklyHours\":%d,\"plannedHours\":%.1f}",
-                        duration, hours, generated.getPlannedHours()));
+                String.format("{\"version\":%d,\"durationMonths\":%d,\"weeklyHours\":%d,\"plannedHours\":%.1f,\"bufferRatio\":%.2f,\"sourceEvaluationId\":\"%s\"}",
+                        nextVersion, duration, hours, generated.getPlannedHours(), bufferRatio.doubleValue(),
+                        escapeJson(gapAnalysis.evaluationId())));
 
         if (analyticsService != null) {
             try {
@@ -238,7 +315,7 @@ public class RoadmapService {
                         "ROADMAP",
                         "ROADMAP",
                         savedRoadmap.getId(),
-                        java.util.Map.of("careerId", career.getId(), "durationMonths", duration, "weeklyHours", hours),
+                        java.util.Map.of("careerId", career.getId(), "durationMonths", duration, "weeklyHours", hours, "versionNumber", nextVersion),
                         null,
                         null
                 );
@@ -248,9 +325,13 @@ public class RoadmapService {
         return buildAuthoritativeResponse(savedRoadmap, gapAnalysis);
     }
 
+    public BigDecimal getConfiguredCapacityBufferRatio() {
+        return roadmapProperties.resolveValidatedBufferRatio(null);
+    }
+
     @Transactional(readOnly = true)
     public CareerRoadmapResponse getRoadmapForUser(String userId) {
-        UserTargetCareer targetCareer = userTargetCareerRepository.findByUserId(userId)
+        userTargetCareerRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("TargetCareer", "userId", userId));
 
         Optional<Roadmap> activeOpt = roadmapRepository.findFirstByUserIdAndStatusOrderByCreatedAtDesc(userId, RoadmapStatus.ACTIVE);
@@ -259,8 +340,59 @@ public class RoadmapService {
         }
 
         Roadmap roadmap = activeOpt.get();
-        SkillGapAnalysisResponse gapAnalysis = skillGapService.getSkillGapForTargetCareer(userId);
+        TargetGapAnalysisDto gapAnalysis = fetchTargetGapQuietly(userId);
         return buildAuthoritativeResponse(roadmap, gapAnalysis);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CareerRoadmapResponse> getRoadmapHistory(String userId) {
+        List<Roadmap> all = roadmapRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        return all.stream().map(r -> {
+            int totalTasks = 0;
+            int completedTasks = 0;
+            double completedHours = 0.0;
+            double plannedHours = 0.0;
+            for (RoadmapPhase p : r.getPhases()) {
+                for (RoadmapMilestone m : p.getMilestones()) {
+                    for (RoadmapTask t : m.getTasks()) {
+                        if (t.getStatus() == RoadmapItemStatus.OBSOLETE) continue;
+                        totalTasks++;
+                        plannedHours = RoadmapGenerationEngine.round1(plannedHours + t.getEstimatedHours());
+                        if (t.getStatus() == RoadmapItemStatus.COMPLETED) {
+                            completedTasks++;
+                            completedHours = RoadmapGenerationEngine.round1(completedHours + t.getEstimatedHours());
+                        }
+                    }
+                }
+            }
+            int pct = plannedHours > 0.0 ? (int) Math.round((completedHours / plannedHours) * 100) : 0;
+            return CareerRoadmapResponse.builder()
+                    .id(r.getId())
+                    .userId(r.getUser().getId())
+                    .careerId(r.getCareer().getId())
+                    .careerTitle(r.getCareer().getTitle())
+                    .careerCategory(r.getCareer().getCategory())
+                    .durationMonths(r.getDurationMonths())
+                    .durationWeeks(r.getDurationWeeks())
+                    .weeklyHours(r.getWeeklyHours())
+                    .capacityBufferRatio(effectiveBufferRatio(r))
+                    .plannedHours(plannedHours)
+                    .completedHours(completedHours)
+                    .remainingHours(RoadmapGenerationEngine.round1(Math.max(0.0, plannedHours - completedHours)))
+                    .startDate(r.getStartDate())
+                    .expectedEndDate(r.getExpectedEndDate())
+                    .status(r.getStatus().name())
+                    .algorithmVersion(r.getAlgorithmVersion())
+                    .sourceEvaluationId(r.getSourceEvaluation() != null ? r.getSourceEvaluation().getId() : null)
+                    .sourceSnapshotSha256(r.getSourceSnapshotSha256())
+                    .sourceConfigVersion(r.getSourceConfigVersion())
+                    .versionNumber(r.getVersionNumber() != null ? r.getVersionNumber() : 1)
+                    .supersedesRoadmapId(r.getSupersedesRoadmap() != null ? r.getSupersedesRoadmap().getId() : null)
+                    .progressPercentage(pct)
+                    .totalTasksCount(totalTasks)
+                    .completedTasksCount(completedTasks)
+                    .build();
+        }).collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
@@ -272,7 +404,7 @@ public class RoadmapService {
             throw new ForbiddenException("You are not authorized to view this roadmap.");
         }
 
-        SkillGapAnalysisResponse gapAnalysis = skillGapService.getSkillGapForTargetCareer(userId);
+        TargetGapAnalysisDto gapAnalysis = fetchTargetGapQuietly(userId);
         return buildAuthoritativeResponse(roadmap, gapAnalysis);
     }
 
@@ -335,7 +467,7 @@ public class RoadmapService {
                             .filter(t -> t.getPlannedWeek() == currentCalendarWeek && t.getStatus() != RoadmapItemStatus.OBSOLETE)
                             .mapToDouble(RoadmapTask::getEstimatedHours)
                             .sum();
-                    double weeklyCapacity = RoadmapGenerationEngine.round1(roadmap.getWeeklyHours() * 0.85);
+                    double weeklyCapacity = RoadmapGenerationEngine.round1(roadmap.getWeeklyHours() * effectiveBufferRatio(roadmap));
 
                     RoadmapTask candidate = null;
                     int candidatePrevWeek = -1;
@@ -398,7 +530,7 @@ public class RoadmapService {
             recalculateProgressStatuses(roadmap);
         }
 
-        SkillGapAnalysisResponse gapAnalysis = skillGapService.getSkillGapForTargetCareer(userId);
+        TargetGapAnalysisDto gapAnalysis = fetchTargetGapQuietly(userId);
         return buildAuthoritativeResponse(roadmap, gapAnalysis);
     }
 
@@ -432,7 +564,7 @@ public class RoadmapService {
                 .mapToDouble(RoadmapTask::getEstimatedHours)
                 .sum();
 
-        double weeklyCapacity = RoadmapGenerationEngine.round1(roadmap.getWeeklyHours() * 0.85);
+        double weeklyCapacity = RoadmapGenerationEngine.round1(roadmap.getWeeklyHours() * effectiveBufferRatio(roadmap));
         double projectedHours = RoadmapGenerationEngine.round1(existingHoursInTargetWeek + task.getEstimatedHours());
 
         if (projectedHours > weeklyCapacity + 0.05) {
@@ -501,7 +633,7 @@ public class RoadmapService {
             } catch (Exception ignored) {}
         }
 
-        SkillGapAnalysisResponse gapAnalysis = skillGapService.getSkillGapForTargetCareer(userId);
+        TargetGapAnalysisDto gapAnalysis = fetchTargetGapQuietly(userId);
         return buildAuthoritativeResponse(roadmap, gapAnalysis);
     }
 
@@ -548,7 +680,7 @@ public class RoadmapService {
 
         recalculateProgressStatuses(roadmap);
 
-        SkillGapAnalysisResponse gapAnalysis = skillGapService.getSkillGapForTargetCareer(userId);
+        TargetGapAnalysisDto gapAnalysis = fetchTargetGapQuietly(userId);
         return buildAuthoritativeResponse(roadmap, gapAnalysis);
     }
 
@@ -577,7 +709,7 @@ public class RoadmapService {
             throw new BadRequestException(String.format("Cannot defer task beyond roadmap duration of %d weeks.", roadmap.getDurationWeeks()));
         }
 
-        double weeklyCapacity = RoadmapGenerationEngine.round1(roadmap.getWeeklyHours() * 0.85);
+        double weeklyCapacity = RoadmapGenerationEngine.round1(roadmap.getWeeklyHours() * effectiveBufferRatio(roadmap));
 
         // Find next week from candidateWeek up to durationWeeks that has capacity
         int targetWeek = -1;
@@ -627,7 +759,7 @@ public class RoadmapService {
 
         recalculateProgressStatuses(roadmap);
 
-        SkillGapAnalysisResponse gapAnalysis = skillGapService.getSkillGapForTargetCareer(userId);
+        TargetGapAnalysisDto gapAnalysis = fetchTargetGapQuietly(userId);
         return buildAuthoritativeResponse(roadmap, gapAnalysis);
     }
 
@@ -645,30 +777,47 @@ public class RoadmapService {
             throw new BadRequestException("Target career has changed. Please regenerate your roadmap for the new target career.");
         }
 
-        SkillGapAnalysisResponse currentGaps = skillGapService.getSkillGapForTargetCareer(userId);
+        TargetGapAnalysisDto currentGaps = requirePhase4Evaluation(userId);
 
-        // Identify closed gaps (where currentLevel >= requiredLevel)
+        // 1. Identify closed gaps (strictly from Phase 4 metSkills)
         Set<String> closedSkillIds = new HashSet<>();
-        if (currentGaps != null && currentGaps.getRequirements() != null) {
-            for (var req : currentGaps.getRequirements()) {
-                if (req.getCurrentLevel() != null && req.getRequiredLevel() != null && req.getCurrentLevel() >= req.getRequiredLevel()) {
-                    closedSkillIds.add(req.getSkillId());
+        if (currentGaps.metSkills() != null) {
+            for (var met : currentGaps.metSkills()) {
+                if (met != null && met.skillId() != null) {
+                    closedSkillIds.add(met.skillId());
                 }
             }
         }
 
+        // Preserve completed tasks, notes, and existing task IDs; obsolete uncompleted tasks for closed gaps
         int obsoletedTasksCount = 0;
+        Set<String> existingActiveSkillIds = new HashSet<>();
+        double[] weekLoad = new double[roadmap.getDurationWeeks() + 1];
+        double accumulatedHours = 0.0;
+
         for (RoadmapPhase phase : roadmap.getPhases()) {
             for (RoadmapMilestone milestone : phase.getMilestones()) {
-                if (milestone.getSkill() != null && closedSkillIds.contains(milestone.getSkill().getId())) {
-                    for (RoadmapTask task : milestone.getTasks()) {
-                        if (task.getStatus() != RoadmapItemStatus.COMPLETED && task.getStatus() != RoadmapItemStatus.OBSOLETE) {
-                            task.setStatus(RoadmapItemStatus.OBSOLETE);
-                            task.setNote("Gap closed by updated skill assessment evidence.");
-                            roadmapTaskRepository.save(task);
-                            obsoletedTasksCount++;
+                String msSkillId = milestone.getSkill() != null ? milestone.getSkill().getId() : null;
+                boolean isClosed = msSkillId != null && closedSkillIds.contains(msSkillId);
+
+                boolean hasActiveUncompleted = false;
+                for (RoadmapTask task : milestone.getTasks()) {
+                    if (isClosed && task.getStatus() != RoadmapItemStatus.COMPLETED && task.getStatus() != RoadmapItemStatus.OBSOLETE) {
+                        task.setStatus(RoadmapItemStatus.OBSOLETE);
+                        task.setNote(appendNote(task.getNote(), "Gap closed by updated Phase 4 evaluation."));
+                        roadmapTaskRepository.save(task);
+                        obsoletedTasksCount++;
+                    } else if (task.getStatus() != RoadmapItemStatus.OBSOLETE) {
+                        if (task.getStatus() != RoadmapItemStatus.COMPLETED) {
+                            hasActiveUncompleted = true;
                         }
+                        int w = Math.max(1, Math.min(roadmap.getDurationWeeks(), task.getPlannedWeek()));
+                        weekLoad[w] = RoadmapGenerationEngine.round1(weekLoad[w] + task.getEstimatedHours());
+                        accumulatedHours = RoadmapGenerationEngine.round1(accumulatedHours + task.getEstimatedHours());
                     }
+                }
+                if (msSkillId != null && hasActiveUncompleted) {
+                    existingActiveSkillIds.add(msSkillId);
                 }
             }
         }
@@ -678,15 +827,135 @@ public class RoadmapService {
                     String.format("{\"action\":\"OBSOLETED_CLOSED_GAPS\",\"obsoletedTasks\":%d}", obsoletedTasksCount));
         }
 
-        // Update gap fingerprint & snapshot
-        String newFingerprint = roadmapGenerationEngine.calculateGapFingerprint(currentGaps);
-        roadmap.setGapFingerprint(newFingerprint);
-        roadmap.setSourceGapSnapshot(buildCurrentGapSnapshot(roadmap.getCareer().getId(), currentGaps));
+        // 2. Schedule newly unmet Phase 4 gaps that do not already have active tasks (no duplicate tasks)
+        double bufferRatio = effectiveBufferRatio(roadmap);
+        double weeklyCapacity = RoadmapGenerationEngine.round1(roadmap.getWeeklyHours() * bufferRatio);
+        double planningBudget = RoadmapGenerationEngine.round1(roadmap.getDurationWeeks() * roadmap.getWeeklyHours() * bufferRatio);
+        double maxTaskHours = weeklyCapacity <= 3.5 ? Math.min(weeklyCapacity, 2.0) : Math.min(weeklyCapacity, 3.5);
+
+        List<RoadmapGenerationEngine.PlannedGap> newlyUnmet = roadmapGenerationEngine.buildOrderedPhase4Gaps(
+                currentGaps, existingActiveSkillIds);
+
+        int addedSkillsCount = 0;
+        int deferredSkillsCount = 0;
+        List<RoadmapDeferredGapResponse> replanDeferredGaps = new ArrayList<>();
+        RoadmapPhase targetPhase = roadmap.getPhases().isEmpty() ? null : roadmap.getPhases().get(roadmap.getPhases().size() - 1);
+
+        if (targetPhase != null && !newlyUnmet.isEmpty()) {
+            long weeksElapsed = ChronoUnit.WEEKS.between(roadmap.getStartDate(), LocalDate.now()) + 1;
+            int startSearchWeek = (int) Math.max(1, Math.min(roadmap.getDurationWeeks(), weeksElapsed));
+
+            for (RoadmapGenerationEngine.PlannedGap gap : newlyUnmet) {
+                List<RoadmapTaskResponse> candidateTasks = roadmapGenerationEngine.buildTasksForPlannedGap(gap, maxTaskHours);
+                double gapTotal = RoadmapGenerationEngine.round1(candidateTasks.stream()
+                        .mapToDouble(RoadmapTaskResponse::getEstimatedHours).sum());
+
+                if (RoadmapGenerationEngine.round1(accumulatedHours + gapTotal) > planningBudget) {
+                    deferredSkillsCount++;
+                    replanDeferredGaps.add(RoadmapDeferredGapResponse.builder()
+                            .skillId(gap.getSkillId())
+                            .skillName(gap.getSkillName())
+                            .currentLevel(gap.getCurrentLevel())
+                            .requiredLevel(gap.getRequiredLevel())
+                            .priority(gap.getPriority())
+                            .estimatedHours(gapTotal)
+                            .reason(String.format("Exceeds %d-month planning budget (%.1f hrs at %.0f%% capacity)",
+                                    roadmap.getDurationMonths(), planningBudget, bufferRatio * 100.0))
+                            .build());
+                    continue;
+                }
+
+                double[] trialWeekLoad = Arrays.copyOf(weekLoad, weekLoad.length);
+                boolean canFit = true;
+                int searchWeek = startSearchWeek;
+                for (RoadmapTaskResponse tr : candidateTasks) {
+                    int placed = -1;
+                    for (int w = searchWeek; w <= roadmap.getDurationWeeks(); w++) {
+                        if (RoadmapGenerationEngine.round1(trialWeekLoad[w] + tr.getEstimatedHours()) <= weeklyCapacity) {
+                            placed = w;
+                            break;
+                        }
+                    }
+                    if (placed == -1) {
+                        canFit = false;
+                        break;
+                    }
+                    trialWeekLoad[placed] = RoadmapGenerationEngine.round1(trialWeekLoad[placed] + tr.getEstimatedHours());
+                    tr.setPlannedWeek(placed);
+                    searchWeek = placed;
+                }
+
+                if (!canFit) {
+                    deferredSkillsCount++;
+                    replanDeferredGaps.add(RoadmapDeferredGapResponse.builder()
+                            .skillId(gap.getSkillId())
+                            .skillName(gap.getSkillName())
+                            .currentLevel(gap.getCurrentLevel())
+                            .requiredLevel(gap.getRequiredLevel())
+                            .priority(gap.getPriority())
+                            .estimatedHours(gapTotal)
+                            .reason(String.format("Cannot fit within remaining weeks without exceeding weekly planned capacity (%.1f hrs/wk)",
+                                    weeklyCapacity))
+                            .build());
+                    continue;
+                }
+
+                weekLoad = trialWeekLoad;
+                accumulatedHours = RoadmapGenerationEngine.round1(accumulatedHours + gapTotal);
+
+                Skill skill = skillRepository.findById(gap.getSkillId()).orElse(null);
+                int mStart = candidateTasks.stream().mapToInt(RoadmapTaskResponse::getPlannedWeek).min().orElse(startSearchWeek);
+                int mEnd = candidateTasks.stream().mapToInt(RoadmapTaskResponse::getPlannedWeek).max().orElse(startSearchWeek);
+
+                RoadmapMilestone newMilestone = RoadmapMilestone.builder()
+                        .id(UUID.randomUUID().toString())
+                        .phase(targetPhase)
+                        .skill(skill)
+                        .title(String.format("Master %s Capability (Target Level %d)", gap.getSkillName(), gap.getRequiredLevel()))
+                        .description(String.format("Added by adaptive replan for %s.", roadmap.getCareer().getTitle()))
+                        .targetLevel(gap.getRequiredLevel())
+                        .priority(gap.getPriority())
+                        .estimatedHours(gapTotal)
+                        .startWeek(mStart)
+                        .endWeek(mEnd)
+                        .status(RoadmapItemStatus.NOT_STARTED)
+                        .tasks(new ArrayList<>())
+                        .build();
+
+                for (RoadmapTaskResponse tr : candidateTasks) {
+                    RoadmapTask taskEntity = RoadmapTask.builder()
+                            .id(UUID.randomUUID().toString())
+                            .milestone(newMilestone)
+                            .taskOrder(tr.getTaskOrder())
+                            .taskType(RoadmapTaskType.valueOf(tr.getTaskType().toUpperCase()))
+                            .title(tr.getTitle())
+                            .description(tr.getDescription())
+                            .estimatedHours(tr.getEstimatedHours())
+                            .plannedWeek(tr.getPlannedWeek())
+                            .status(RoadmapItemStatus.NOT_STARTED)
+                            .sourceRequirementSkill(skill)
+                            .learningOutcome(tr.getLearningOutcome())
+                            .effortProvenance(tr.getEffortProvenance())
+                            .build();
+                    newMilestone.getTasks().add(taskEntity);
+                }
+                roadmapMilestoneRepository.save(newMilestone);
+                targetPhase.getMilestones().add(newMilestone);
+                addedSkillsCount++;
+            }
+        }
+
+        // 3. Update Phase 4 lineage and persisted deferred gaps explicitly on adaptive replan
+        roadmap.setSourceEvaluation(resolveEvaluationEntity(currentGaps.evaluationId()));
+        roadmap.setSourceSnapshotSha256(currentGaps.inputSnapshotSha256());
+        roadmap.setSourceConfigVersion(currentGaps.configVersion());
+        roadmap.setSourceGapSnapshot(buildPhase4GapSnapshot(roadmap.getCareer().getId(), currentGaps, replanDeferredGaps));
         roadmap.setAdaptiveStatus("ADAPTED");
         roadmapRepository.save(roadmap);
 
         recordActivity(roadmap, null, RoadmapActivityType.TASK_REPLANNED,
-                "{\"reason\":\"ADAPTIVE_REPLAN_EXECUTED\"}");
+                String.format("{\"reason\":\"ADAPTIVE_REPLAN_EXECUTED\",\"obsoletedTasks\":%d,\"addedSkills\":%d,\"deferredSkills\":%d,\"sourceEvaluationId\":\"%s\"}",
+                        obsoletedTasksCount, addedSkillsCount, deferredSkillsCount, escapeJson(currentGaps.evaluationId())));
 
         recalculateProgressStatuses(roadmap);
         return buildAuthoritativeResponse(roadmap, currentGaps);
@@ -708,7 +977,7 @@ public class RoadmapService {
         recordActivity(roadmap, task.getId(), RoadmapActivityType.TASK_NOTE_ADDED,
                 String.format("{\"taskTitle\":\"%s\"}", escapeJson(task.getTitle())));
 
-        SkillGapAnalysisResponse gapAnalysis = skillGapService.getSkillGapForTargetCareer(userId);
+        TargetGapAnalysisDto gapAnalysis = fetchTargetGapQuietly(userId);
         return buildAuthoritativeResponse(roadmap, gapAnalysis);
     }
 
@@ -740,11 +1009,18 @@ public class RoadmapService {
     public CareerRoadmapResponse regenerateRoadmap(String userId, RoadmapGenerateRequest request) {
         Integer duration = request != null ? request.getDurationMonths() : null;
         Integer hours = request != null ? request.getWeeklyHours() : null;
-        CareerRoadmapResponse newRoadmap = generateAndPersistRoadmap(userId, duration, hours);
+        BigDecimal buffer = request != null ? request.getCapacityBufferRatio() : null;
+        String desiredLevel = request != null ? request.getDesiredLevel() : null;
+        String personalInstructions = request != null ? request.getPersonalInstructions() : null;
+        CareerRoadmapResponse newRoadmap = generateAndPersistRoadmap(
+                userId, duration, hours, buffer, desiredLevel, personalInstructions);
 
         Roadmap activeRoadmap = roadmapRepository.findById(newRoadmap.getId()).orElse(null);
         if (activeRoadmap != null) {
-            recordActivity(activeRoadmap, null, RoadmapActivityType.ROADMAP_REGENERATED, "{}");
+            recordActivity(activeRoadmap, null, RoadmapActivityType.ROADMAP_REGENERATED,
+                    String.format("{\"version\":%d,\"supersedesRoadmapId\":\"%s\"}",
+                            newRoadmap.getVersionNumber() != null ? newRoadmap.getVersionNumber() : 1,
+                            escapeJson(newRoadmap.getSupersedesRoadmapId())));
         }
 
         if (analyticsService != null) {
@@ -860,13 +1136,14 @@ public class RoadmapService {
         roadmapActivityRepository.save(activity);
     }
 
-    private CareerRoadmapResponse buildAuthoritativeResponse(Roadmap roadmap, SkillGapAnalysisResponse gapAnalysis) {
+    private CareerRoadmapResponse buildAuthoritativeResponse(Roadmap roadmap, TargetGapAnalysisDto gapAnalysis) {
         double totalPlannedHours = 0.0;
         double completedHours = 0.0;
         int totalTasks = 0;
         int completedTasks = 0;
         int totalMilestones = 0;
         int completedMilestones = 0;
+        Set<String> provisionalSkills = new HashSet<>();
 
         // Calculate current calendar week
         long weeksElapsed = ChronoUnit.WEEKS.between(roadmap.getStartDate(), LocalDate.now()) + 1;
@@ -888,9 +1165,21 @@ public class RoadmapService {
 
                 double msPlanned = 0.0;
                 double msCompleted = 0.0;
+                String msEffortProvenance = null;
                 List<RoadmapTaskResponse> taskResponses = new ArrayList<>();
 
                 for (RoadmapTask task : milestone.getTasks()) {
+                    if (task.getEffortProvenance() != null && msEffortProvenance == null) {
+                        msEffortProvenance = task.getEffortProvenance();
+                    }
+                    if (RoadmapGenerationEngine.EFFORT_PROVENANCE_PROVISIONAL.equals(task.getEffortProvenance())
+                            && task.getStatus() != RoadmapItemStatus.OBSOLETE) {
+                        String key = task.getSourceRequirementSkill() != null
+                                ? task.getSourceRequirementSkill().getId()
+                                : (milestone.getSkill() != null ? milestone.getSkill().getId() : task.getId());
+                        provisionalSkills.add(key);
+                    }
+
                     // Obsolete tasks do not count towards planned hours
                     if (task.getStatus() == RoadmapItemStatus.OBSOLETE) {
                         taskResponses.add(RoadmapTaskResponse.builder()
@@ -906,6 +1195,9 @@ public class RoadmapService {
                                 .completedAt(task.getCompletedAt())
                                 .skippedAt(task.getSkippedAt())
                                 .note(task.getNote())
+                                .sourceRequirementSkillId(task.getSourceRequirementSkill() != null ? task.getSourceRequirementSkill().getId() : null)
+                                .learningOutcome(task.getLearningOutcome())
+                                .effortProvenance(task.getEffortProvenance())
                                 .build());
                         continue;
                     }
@@ -939,6 +1231,9 @@ public class RoadmapService {
                             .completedAt(task.getCompletedAt())
                             .skippedAt(task.getSkippedAt())
                             .note(task.getNote())
+                            .sourceRequirementSkillId(task.getSourceRequirementSkill() != null ? task.getSourceRequirementSkill().getId() : null)
+                            .learningOutcome(task.getLearningOutcome())
+                            .effortProvenance(task.getEffortProvenance())
                             .build());
                 }
 
@@ -964,6 +1259,10 @@ public class RoadmapService {
                         .completionPercentage(msPct)
                         .tasksCount((int) milestone.getTasks().stream().filter(t -> t.getStatus() != RoadmapItemStatus.OBSOLETE).count())
                         .completedTasksCount((int) milestone.getTasks().stream().filter(t -> t.getStatus() == RoadmapItemStatus.COMPLETED).count())
+                        .effortProvenance(msEffortProvenance)
+                        .effortConfidence(RoadmapGenerationEngine.EFFORT_PROVENANCE_PROVISIONAL.equals(msEffortProvenance)
+                                ? RoadmapGenerationEngine.CONFIDENCE_PROVISIONAL
+                                : (msEffortProvenance != null ? "MEDIUM" : null))
                         .tasks(taskResponses)
                         .build());
             }
@@ -993,9 +1292,10 @@ public class RoadmapService {
                 ? (int) Math.round((completedHours / totalPlannedHours) * 100)
                 : 0;
 
-        // Weekly utilization & planning budget
-        double weeklyCapacityHours = RoadmapGenerationEngine.round1(roadmap.getWeeklyHours() * 0.85);
-        double planningBudgetHours = RoadmapGenerationEngine.round1(roadmap.getDurationWeeks() * roadmap.getWeeklyHours() * 0.85);
+        // Weekly utilization & planning budget using persisted roadmap capacity_buffer_ratio
+        double bufferRatio = effectiveBufferRatio(roadmap);
+        double weeklyCapacityHours = RoadmapGenerationEngine.round1(roadmap.getWeeklyHours() * bufferRatio);
+        double planningBudgetHours = RoadmapGenerationEngine.round1(roadmap.getDurationWeeks() * roadmap.getWeeklyHours() * bufferRatio);
         double availableHours = (double) (roadmap.getDurationWeeks() * roadmap.getWeeklyHours());
 
         double weeklyPlannedHours = 0.0;
@@ -1010,36 +1310,20 @@ public class RoadmapService {
         }
         int weeklyUtilization = weeklyCapacityHours > 0.0 ? (int) Math.round((weeklyPlannedHours / weeklyCapacityHours) * 100) : 0;
 
-        // Expected planned hours from capacity buffer
+        // Expected planned hours from persisted capacity buffer
         double expectedPlannedHours = RoadmapGenerationEngine.round1(Math.min(
-                currentCalendarWeek * roadmap.getWeeklyHours() * 0.85,
+                currentCalendarWeek * roadmap.getWeeklyHours() * bufferRatio,
                 totalPlannedHours
         ));
         double hoursBehind = RoadmapGenerationEngine.round1(Math.max(0.0, expectedPlannedHours - completedHours));
 
-        // Stale detection
-        boolean isStale = false;
-        String staleReason = null;
-
+        // Meaningful stale detection (never triggers merely because a new evaluation ID exists with identical snapshot hash)
         User user = roadmap.getUser();
         UserTargetCareer currentTarget = userTargetCareerRepository.findByUserId(user.getId()).orElse(null);
-        if (currentTarget == null || !currentTarget.getCareer().getId().equals(roadmap.getCareer().getId())) {
-            isStale = true;
-            staleReason = "Your target career has changed. This roadmap reflects a previous target.";
-        } else if (user.getWeeklyHoursAvailable() != null && !user.getWeeklyHoursAvailable().equals(roadmap.getWeeklyHours())) {
-            isStale = true;
-            staleReason = String.format("Weekly capacity changed from %dh to %dh.", roadmap.getWeeklyHours(), user.getWeeklyHoursAvailable());
-        } else if (user.getPreferredRoadmapDuration() != null && !user.getPreferredRoadmapDuration().equals(roadmap.getDurationMonths())) {
-            isStale = true;
-            staleReason = String.format("Preferred duration changed from %dm to %dm.", roadmap.getDurationMonths(), user.getPreferredRoadmapDuration());
-        } else if (roadmap.getGapFingerprint() != null && gapAnalysis != null
-                && !roadmap.getGapFingerprint().equals(roadmapGenerationEngine.calculateGapFingerprint(gapAnalysis))) {
-            isStale = true;
-            staleReason = "Your skill evidence or assessment ratings have changed since this plan was generated.";
-        } else if (isGapSnapshotStale(roadmap.getSourceGapSnapshot(), gapAnalysis)) {
-            isStale = true;
-            staleReason = "Your skill evidence or assessment ratings have changed since this plan was generated.";
-        }
+        String[] stale = detectStaleReason(roadmap, user, currentTarget, gapAnalysis);
+        boolean isStale = stale != null;
+        String staleReasonCode = isStale ? stale[0] : null;
+        String staleReason = isStale ? stale[1] : null;
 
         // On-track calculation
         String onTrackStatus;
@@ -1196,6 +1480,20 @@ public class RoadmapService {
                 .weeklyCapacityHours(weeklyCapacityHours)
                 .weeklyPlannedHours(weeklyPlannedHours)
                 .weeklyUtilization(weeklyUtilization)
+                .capacityBufferRatio(bufferRatio)
+                .versionNumber(roadmap.getVersionNumber() != null ? roadmap.getVersionNumber() : 1)
+                .supersedesRoadmapId(roadmap.getSupersedesRoadmap() != null ? roadmap.getSupersedesRoadmap().getId() : null)
+                .startingLevel(roadmap.getStartingLevel())
+                .desiredLevel(roadmap.getDesiredLevel())
+                .personalInstructions(roadmap.getPersonalInstructions())
+                .preferenceSignals(parsePreferenceSignals(roadmap.getStructuredPreferencesJson()))
+                .feasibilityStatus(roadmap.getFeasibilityStatus())
+                .estimatedRequiredHours(roadmap.getEstimatedRequiredHours() != null
+                        ? roadmap.getEstimatedRequiredHours().doubleValue() : null)
+                .planningRationale(roadmap.getPlanningRationale())
+                .sourceEvaluationId(roadmap.getSourceEvaluation() != null ? roadmap.getSourceEvaluation().getId() : null)
+                .sourceSnapshotSha256(roadmap.getSourceSnapshotSha256())
+                .sourceConfigVersion(roadmap.getSourceConfigVersion())
                 .plannedHours(totalPlannedHours)
                 .completedHours(completedHours)
                 .remainingHours(remainingHours)
@@ -1209,6 +1507,9 @@ public class RoadmapService {
                 .nextBestAction(nextBestAction)
                 .isStale(isStale)
                 .staleReason(staleReason)
+                .staleReasonCode(staleReasonCode)
+                .hasProvisionalMetadata(!provisionalSkills.isEmpty())
+                .provisionalSkillCount(provisionalSkills.size())
                 .onTrackStatus(onTrackStatus)
                 .onTrackMessage(onTrackMessage)
                 .currentCalendarWeek(currentCalendarWeek)
@@ -1217,63 +1518,235 @@ public class RoadmapService {
                 .completedMilestonesCount(completedMilestones)
                 .totalTasksCount(totalTasks)
                 .completedTasksCount(completedTasks)
-                .deferredGapsCount(0)
+                .deferredGapsCount(resolvePersistedDeferredGaps(roadmap, gapAnalysis).size())
+                .deferredGaps(resolvePersistedDeferredGaps(roadmap, gapAnalysis))
                 .phases(phaseResponses)
                 .recentActivity(activityResponses)
                 .overallTimeline(roadmap.getDurationMonths() + " Months Roadmap")
-                .overallReadiness(gapAnalysis != null && gapAnalysis.getOverallReadiness() != null ? gapAnalysis.getOverallReadiness() : 0)
+                .overallReadiness(gapAnalysis != null && gapAnalysis.readinessScore() != null
+                        ? gapAnalysis.readinessScore().setScale(0, RoundingMode.HALF_UP).intValue()
+                        : null)
                 .aiExplanation(null)
                 .build();
     }
 
-    private boolean isGapSnapshotStale(String snapshotJson, SkillGapAnalysisResponse currentGaps) {
-        if (snapshotJson == null || currentGaps == null) return false;
-        try {
-            Map<String, Object> snapshot = objectMapper.readValue(snapshotJson, new TypeReference<>() {});
-            List<Map<String, Object>> savedGaps = (List<Map<String, Object>>) snapshot.get("gaps");
-            if (savedGaps == null) return false;
-
-            Map<String, Integer> currentLevelMap = new HashMap<>();
-            if (currentGaps.getRequirements() != null) {
-                for (var r : currentGaps.getRequirements()) {
-                    currentLevelMap.put(r.getSkillId(), r.getCurrentLevel());
-                }
-            }
-
-            for (Map<String, Object> saved : savedGaps) {
-                String skillId = (String) saved.get("skillId");
-                Integer savedLevel = (Integer) saved.get("currentLevel");
-                Integer currentLevel = currentLevelMap.get(skillId);
-
-                if (!Objects.equals(savedLevel, currentLevel)) {
-                    return true;
-                }
-            }
-        } catch (Exception e) {
-            log.warn("Failed to parse gap snapshot for stale check: {}", e.getMessage());
+    private double effectiveBufferRatio(Roadmap roadmap) {
+        if (roadmap != null && roadmap.getCapacityBufferRatio() != null) {
+            return roadmap.getCapacityBufferRatio().doubleValue();
         }
-        return false;
+        return RoadmapProperties.DEFAULT_CAPACITY_BUFFER_RATIO.doubleValue();
     }
 
-    private String buildCurrentGapSnapshot(String careerId, SkillGapAnalysisResponse gapAnalysis) {
+    private TargetGapAnalysisDto requirePhase4Evaluation(String userId) {
+        TargetGapAnalysisDto gap;
+        try {
+            gap = phase4GuidanceEvaluationService.getTargetGapSnapshot(userId);
+        } catch (ResourceNotFoundException ex) {
+            throw new BadRequestException("Please select your career target before generating a roadmap.");
+        }
+        if (gap == null || !gap.hasEvaluation()) {
+            throw new BadRequestException("Please run your career guidance evaluation before generating or replanning a roadmap.");
+        }
+        return gap;
+    }
+
+    private TargetGapAnalysisDto fetchTargetGapQuietly(String userId) {
+        if (phase4GuidanceEvaluationService == null) {
+            return null;
+        }
+        try {
+            return phase4GuidanceEvaluationService.getTargetGapSnapshot(userId);
+        } catch (Exception ex) {
+            log.debug("No Phase 4 target gap snapshot available for user {}: {}", userId, ex.getMessage());
+            return null;
+        }
+    }
+
+    private Phase4GuidanceEvaluation resolveEvaluationEntity(String evaluationId) {
+        if (evaluationId == null || evaluationId.isBlank() || phase4GuidanceEvaluationRepository == null) {
+            return null;
+        }
+        return phase4GuidanceEvaluationRepository.findById(evaluationId).orElse(null);
+    }
+
+    /**
+     * Meaningful stale detection: returns [staleReasonCode, humanMessage] or null if current.
+     * Never marks stale merely because a new evaluation ID exists when inputSnapshotSha256 and configVersion match.
+     */
+    private String[] detectStaleReason(
+            Roadmap roadmap,
+            User user,
+            UserTargetCareer currentTarget,
+            TargetGapAnalysisDto gapAnalysis) {
+        if (currentTarget == null || !currentTarget.getCareer().getId().equals(roadmap.getCareer().getId())) {
+            return new String[]{"TARGET_CHANGED", "Your target career has changed. Regenerate your roadmap for the new target."};
+        }
+        if (user.getWeeklyHoursAvailable() != null && !user.getWeeklyHoursAvailable().equals(roadmap.getWeeklyHours())) {
+            return new String[]{"PREFERENCES_CHANGED", String.format("Weekly capacity changed from %dh to %dh.", roadmap.getWeeklyHours(), user.getWeeklyHoursAvailable())};
+        }
+        if (user.getPreferredRoadmapDuration() != null && !user.getPreferredRoadmapDuration().equals(roadmap.getDurationMonths())) {
+            return new String[]{"PREFERENCES_CHANGED", String.format("Preferred duration changed from %dm to %dm.", roadmap.getDurationMonths(), user.getPreferredRoadmapDuration())};
+        }
+        if (gapAnalysis == null || !gapAnalysis.hasEvaluation()) {
+            return new String[]{"SOURCE_EVALUATION_UNAVAILABLE", "No current Phase 4 guidance evaluation is available for your target career."};
+        }
+        if (roadmap.getSourceSnapshotSha256() == null || roadmap.getSourceSnapshotSha256().isBlank()) {
+            return new String[]{"LEGACY_LINEAGE_MISSING", "This roadmap was generated under an earlier version without Phase 4 evaluation lineage. Replan or regenerate to align it."};
+        }
+        if (roadmap.getSourceConfigVersion() != null && gapAnalysis.configVersion() != null
+                && !roadmap.getSourceConfigVersion().equals(gapAnalysis.configVersion())) {
+            return new String[]{"CONFIG_CHANGED", String.format("Guidance scoring configuration updated from %s to %s.", roadmap.getSourceConfigVersion(), gapAnalysis.configVersion())};
+        }
+        if (gapAnalysis.inputSnapshotSha256() != null
+                && !Objects.equals(roadmap.getSourceSnapshotSha256(), gapAnalysis.inputSnapshotSha256())) {
+            return new String[]{"EVIDENCE_OR_INPUTS_CHANGED", "Your skill evidence, assessment, or career requirements have changed since this roadmap was generated."};
+        }
+        if (Boolean.TRUE.equals(gapAnalysis.isStale())) {
+            return new String[]{"SOURCE_EVALUATION_STALE", "Your Phase 4 guidance evaluation is stale because underlying inputs changed. Re-run guidance evaluation and replan."};
+        }
+        return null;
+    }
+
+    private List<RoadmapDeferredGapResponse> resolvePersistedDeferredGaps(
+            Roadmap roadmap, TargetGapAnalysisDto gapAnalysis) {
+        String snapshotJson = roadmap.getSourceGapSnapshot();
+        if (snapshotJson == null || snapshotJson.isBlank()) {
+            return Collections.emptyList();
+        }
+        try {
+            Map<String, Object> snapshot = objectMapper.readValue(snapshotJson, new TypeReference<>() {});
+            Object rawDeferred = snapshot.get("deferredGaps");
+            if (!(rawDeferred instanceof List<?> list) || list.isEmpty()) {
+                return Collections.emptyList();
+            }
+
+            // Exclude skills that are currently closed (metSkills) or already have active uncompleted tasks
+            Set<String> closedSkillIds = new HashSet<>();
+            if (gapAnalysis != null && gapAnalysis.metSkills() != null) {
+                for (var met : gapAnalysis.metSkills()) {
+                    if (met != null && met.skillId() != null) {
+                        closedSkillIds.add(met.skillId());
+                    }
+                }
+            }
+            Set<String> activeScheduledSkillIds = new HashSet<>();
+            for (RoadmapPhase p : roadmap.getPhases()) {
+                for (RoadmapMilestone m : p.getMilestones()) {
+                    if (m.getSkill() != null && m.getSkill().getId() != null) {
+                        boolean hasOpen = m.getTasks().stream()
+                                .anyMatch(t -> t.getStatus() != RoadmapItemStatus.OBSOLETE
+                                        && t.getStatus() != RoadmapItemStatus.COMPLETED);
+                        if (hasOpen) {
+                            activeScheduledSkillIds.add(m.getSkill().getId());
+                        }
+                    }
+                }
+            }
+
+            Map<String, RoadmapDeferredGapResponse> deduped = new LinkedHashMap<>();
+            for (Object entry : list) {
+                if (!(entry instanceof Map<?, ?> m)) continue;
+                String skillId = m.get("skillId") != null ? m.get("skillId").toString() : null;
+                if (skillId == null || skillId.isBlank()) continue;
+                if (closedSkillIds.contains(skillId) || activeScheduledSkillIds.contains(skillId)) continue;
+                if (deduped.containsKey(skillId)) continue;
+
+                Integer currentLevel = m.get("currentLevel") instanceof Number n ? n.intValue() : null;
+                Integer requiredLevel = m.get("requiredLevel") instanceof Number n ? n.intValue() : null;
+                Double estHours = m.get("estimatedHours") instanceof Number n ? n.doubleValue() : null;
+
+                deduped.put(skillId, RoadmapDeferredGapResponse.builder()
+                        .skillId(skillId)
+                        .skillName(m.get("skillName") != null ? m.get("skillName").toString() : skillId)
+                        .currentLevel(currentLevel)
+                        .requiredLevel(requiredLevel)
+                        .priority(m.get("priority") != null ? m.get("priority").toString() : "MEDIUM")
+                        .estimatedHours(estHours)
+                        .reason(m.get("reason") != null ? m.get("reason").toString() : "Deferred due to capacity limit.")
+                        .build());
+            }
+
+            List<RoadmapDeferredGapResponse> sorted = new ArrayList<>(deduped.values());
+            sorted.sort(Comparator
+                    .comparingInt((RoadmapDeferredGapResponse g) -> prioritySortRank(g.getPriority()))
+                    .thenComparing(g -> g.getSkillName() != null ? g.getSkillName() : "", String.CASE_INSENSITIVE_ORDER)
+                    .thenComparing(g -> g.getSkillId() != null ? g.getSkillId() : ""));
+            return sorted;
+        } catch (Exception ex) {
+            log.warn("Failed to parse persisted deferred gaps for roadmap {}: {}", roadmap.getId(), ex.getMessage());
+            return Collections.emptyList();
+        }
+    }
+
+    private int prioritySortRank(String priority) {
+        if (priority == null) return 3;
+        return switch (priority.toUpperCase(Locale.ROOT)) {
+            case "CRITICAL" -> 1;
+            case "HIGH" -> 2;
+            case "MEDIUM" -> 3;
+            default -> 4;
+        };
+    }
+
+    private String buildPhase4GapSnapshot(
+            String careerId,
+            TargetGapAnalysisDto gapAnalysis,
+            List<RoadmapDeferredGapResponse> deferredGaps) {
         try {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("careerId", careerId);
+            map.put("sourceEvaluationId", gapAnalysis.evaluationId());
+            map.put("inputSnapshotSha256", gapAnalysis.inputSnapshotSha256());
+            map.put("configVersion", gapAnalysis.configVersion());
             List<Map<String, Object>> gaps = new ArrayList<>();
-            if (gapAnalysis != null && gapAnalysis.getRequirements() != null) {
-                for (var r : gapAnalysis.getRequirements()) {
-                    Map<String, Object> item = new LinkedHashMap<>();
-                    item.put("skillId", r.getSkillId());
-                    item.put("currentLevel", r.getCurrentLevel());
-                    item.put("requiredLevel", r.getRequiredLevel());
-                    gaps.add(item);
-                }
+            List<CareerReadinessEngine.SkillGapItem> all = new ArrayList<>();
+            if (gapAnalysis.essentialGaps() != null) all.addAll(gapAnalysis.essentialGaps());
+            if (gapAnalysis.supportingGaps() != null) all.addAll(gapAnalysis.supportingGaps());
+            if (gapAnalysis.unassessedSkills() != null) all.addAll(gapAnalysis.unassessedSkills());
+            for (CareerReadinessEngine.SkillGapItem g : all) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("skillId", g.skillId());
+                item.put("currentLevel", g.effectiveProficiency()); // NULL preserved
+                item.put("requiredLevel", g.requiredLevel());
+                item.put("isEssential", g.isEssential());
+                item.put("status", g.status() != null ? g.status().name() : null);
+                gaps.add(item);
             }
             map.put("gaps", gaps);
+
+            // Persist deduplicated, deterministically ordered deferred gaps
+            Map<String, Map<String, Object>> dedupedDeferred = new LinkedHashMap<>();
+            if (deferredGaps != null) {
+                List<RoadmapDeferredGapResponse> sortedDeferred = new ArrayList<>(deferredGaps);
+                sortedDeferred.sort(Comparator
+                        .comparingInt((RoadmapDeferredGapResponse g) -> prioritySortRank(g.getPriority()))
+                        .thenComparing(g -> g.getSkillName() != null ? g.getSkillName() : "", String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(g -> g.getSkillId() != null ? g.getSkillId() : ""));
+                for (RoadmapDeferredGapResponse d : sortedDeferred) {
+                    if (d == null || d.getSkillId() == null || dedupedDeferred.containsKey(d.getSkillId())) continue;
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("skillId", d.getSkillId());
+                    item.put("skillName", d.getSkillName());
+                    item.put("currentLevel", d.getCurrentLevel()); // NULL preserved
+                    item.put("requiredLevel", d.getRequiredLevel());
+                    item.put("priority", d.getPriority());
+                    item.put("estimatedHours", d.getEstimatedHours());
+                    item.put("reason", d.getReason());
+                    dedupedDeferred.put(d.getSkillId(), item);
+                }
+            }
+            map.put("deferredGaps", new ArrayList<>(dedupedDeferred.values()));
             return objectMapper.writeValueAsString(map);
         } catch (Exception e) {
             return "{\"careerId\":\"" + careerId + "\"}";
         }
+    }
+
+    private String appendNote(String existing, String addition) {
+        if (existing == null || existing.isBlank()) {
+            return addition;
+        }
+        return existing.contains(addition) ? existing : existing + " | " + addition;
     }
 
     private RoadmapMilestoneResponse toMilestoneResponse(RoadmapMilestone milestone) {
@@ -1318,6 +1791,17 @@ public class RoadmapService {
                 .completedTasksCount((int) tasks.stream().filter(t -> "COMPLETED".equals(t.getStatus())).count())
                 .tasks(tasks)
                 .build();
+    }
+
+    private List<String> parsePreferenceSignals(String json) {
+        if (json == null || json.isBlank()) {
+            return Collections.emptyList();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<>() {});
+        } catch (Exception ex) {
+            return Collections.emptyList();
+        }
     }
 
     private String escapeJson(String raw) {

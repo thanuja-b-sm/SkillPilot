@@ -2,12 +2,10 @@ package com.skillpilot.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.skillpilot.dto.request.QuestionAnswerRequest;
 import com.skillpilot.dto.request.QuestionOptionRequest;
 import com.skillpilot.dto.request.QuestionRequest;
 import com.skillpilot.dto.response.QuestionOptionResponse;
 import com.skillpilot.dto.response.QuestionResponse;
-import com.skillpilot.dto.response.UserQuestionAnswerResponse;
 import com.skillpilot.entity.*;
 import com.skillpilot.exception.BadRequestException;
 import com.skillpilot.exception.ResourceNotFoundException;
@@ -27,7 +25,6 @@ public class QuestionnaireService {
     private final QuestionOptionRepository questionOptionRepository;
     private final QuestionSkillMappingRepository questionSkillMappingRepository;
     private final SkillRepository skillRepository;
-    private final UserQuestionAnswerRepository userQuestionAnswerRepository;
     private final UserRepository userRepository;
     private final QuestionnaireMapper questionnaireMapper;
     private final CompletionCalculatorService completionCalculatorService;
@@ -55,131 +52,6 @@ public class QuestionnaireService {
                 .sorted(Comparator.comparingInt(Question::getDisplayOrder))
                 .map(questionnaireMapper::toQuestionResponse)
                 .collect(Collectors.toList());
-    }
-
-    @Transactional
-    public List<UserQuestionAnswerResponse> saveUserAnswers(String userId, QuestionAnswerRequest request) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
-
-        if (request.getAnswers() == null || request.getAnswers().isEmpty()) {
-            throw new BadRequestException("Questionnaire answers submission cannot be empty");
-        }
-
-        List<UserQuestionAnswerResponse> responses = new ArrayList<>();
-
-        for (QuestionAnswerRequest.AnswerItem item : request.getAnswers()) {
-            Question question = questionRepository.findById(item.getQuestionId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Question", "id", item.getQuestionId()));
-
-            if (Boolean.FALSE.equals(question.getIsActive())) {
-                throw new BadRequestException("Cannot submit answer to inactive question: " + item.getQuestionId());
-            }
-
-            if (item.getSelectedOptionIds() == null || item.getSelectedOptionIds().isEmpty()) {
-                throw new BadRequestException("Selected options required for question: " + item.getQuestionId());
-            }
-
-            Set<String> uniqueOptionIds = new LinkedHashSet<>(item.getSelectedOptionIds());
-            if (uniqueOptionIds.size() != item.getSelectedOptionIds().size()) {
-                throw new BadRequestException("Duplicate option IDs submitted for question: " + item.getQuestionId());
-            }
-
-            if ((question.getType() == QuestionType.SINGLE || question.getType() == QuestionType.SCALE)
-                    && uniqueOptionIds.size() > 1) {
-                throw new BadRequestException("Question " + item.getQuestionId() + " accepts only a single selected option (type=" + question.getType().getValue() + ").");
-            }
-
-            List<String> optionTexts = new ArrayList<>();
-
-            for (String optionId : uniqueOptionIds) {
-                QuestionOption option = questionOptionRepository.findById(optionId)
-                        .orElseThrow(() -> new ResourceNotFoundException("QuestionOption", "id", optionId));
-
-                if (!option.getQuestion().getId().equals(question.getId())) {
-                    throw new BadRequestException("Option " + optionId + " does not belong to Question " + question.getId());
-                }
-
-                optionTexts.add(option.getOptionText());
-            }
-
-            String jsonOptionIds;
-            try {
-                jsonOptionIds = objectMapper.writeValueAsString(item.getSelectedOptionIds());
-            } catch (Exception e) {
-                jsonOptionIds = "[]";
-            }
-
-            // Save or update user response
-            UserQuestionAnswer answer = userQuestionAnswerRepository.findByUserIdAndQuestionId(userId, question.getId())
-                    .orElseGet(() -> UserQuestionAnswer.builder()
-                            .id(UUID.randomUUID().toString())
-                            .user(user)
-                            .question(question)
-                            .selectedOptionIds("[]")
-                            .build());
-
-            answer.setSelectedOptionIds(jsonOptionIds);
-            answer.setSource(com.skillpilot.entity.EvidenceSource.QUESTIONNAIRE);
-            answer.setConfidence(com.skillpilot.entity.EvidenceConfidence.HIGH);
-            UserQuestionAnswer saved = userQuestionAnswerRepository.save(answer);
-
-            responses.add(UserQuestionAnswerResponse.builder()
-                    .questionId(question.getId())
-                    .questionText(question.getQuestion())
-                    .selectedOptionIds(item.getSelectedOptionIds())
-                    .selectedOptionTexts(optionTexts)
-                    .updatedAt(saved.getUpdatedAt())
-                    .build());
-        }
-
-        // Recalculate completion percentage
-        user.setCompletionPercentage(completionCalculatorService.calculateCompletionPercentage(user));
-        userRepository.save(user);
-
-        return responses;
-    }
-
-
-    @Transactional
-    public void resetUserAnswers(String userId) {
-        if (!userRepository.existsById(userId)) {
-            throw new ResourceNotFoundException("User", "id", userId);
-        }
-        userQuestionAnswerRepository.deleteByUserId(userId);
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
-        user.setCompletionPercentage(completionCalculatorService.calculateCompletionPercentage(user));
-        userRepository.save(user);
-    }
-
-    @Transactional(readOnly = true)
-    public List<UserQuestionAnswerResponse> getUserAnswers(String userId) {
-        List<UserQuestionAnswer> answers = userQuestionAnswerRepository.findByUserId(userId);
-        List<UserQuestionAnswerResponse> result = new ArrayList<>();
-
-        for (UserQuestionAnswer a : answers) {
-            List<String> optIds;
-            try {
-                optIds = objectMapper.readValue(a.getSelectedOptionIds(), new TypeReference<List<String>>() {});
-            } catch (Exception e) {
-                optIds = Collections.emptyList();
-            }
-
-            List<String> optionTexts = optIds.stream()
-                    .map(id -> questionOptionRepository.findById(id).map(QuestionOption::getOptionText).orElse(id))
-                    .collect(Collectors.toList());
-
-            result.add(UserQuestionAnswerResponse.builder()
-                    .questionId(a.getQuestion().getId())
-                    .questionText(a.getQuestion().getQuestion())
-                    .selectedOptionIds(optIds)
-                    .selectedOptionTexts(optionTexts)
-                    .updatedAt(a.getUpdatedAt())
-                    .build());
-        }
-
-        return result;
     }
 
     @Transactional

@@ -6,4 +6,3 @@ export { useTargetCareer } from './target/useTargetCareer';
 export { useSkillGap } from './gap/useSkillGap';
 export { useRoadmap } from './roadmap/useRoadmap';
 export { useSavedCareers } from './saved-careers/useSavedCareers';
-export { useAdminDashboard } from './admin/useAdminDashboard';

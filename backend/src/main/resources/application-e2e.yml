@@ -1,5 +1,8 @@
 # Explicit isolated E2E / QA test profile.
 # NEVER activate this profile against a development or production database.
+server:
+  port: ${E2E_PORT:8081}
+
 spring:
   datasource:
     url: ${E2E_DB_URL:jdbc:mysql://localhost:3306/skillpilot_e2e?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
@@ -15,6 +18,8 @@ spring:
     from-email: ""
 
 skillpilot:
+  cors:
+    allowed-origin: ${E2E_FRONTEND_ORIGIN:http://127.0.0.1:3002}
   jwt:
     secret: ${E2E_JWT_SECRET:SkillPilotIsolatedE2eTestOnlySecretKeyForHMACSHA512VerificationAtLeast512Bits123456}
     expiration-ms: 86400000

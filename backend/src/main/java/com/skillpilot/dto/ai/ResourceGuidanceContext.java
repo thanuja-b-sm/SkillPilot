@@ -23,5 +23,7 @@ public class ResourceGuidanceContext {
         private final String costTier;
         private final Integer durationHours;
         private final String difficultyLevel;
+        private final String verificationStatus;
+        private final String sourceAuthority;
     }
 }

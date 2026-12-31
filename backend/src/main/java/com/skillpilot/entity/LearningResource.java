@@ -74,6 +74,33 @@ public class LearningResource {
     @Column(name = "last_verified_at")
     private LocalDateTime lastVerifiedAt;
 
+    @Column(name = "verification_status", nullable = false, length = 32)
+    @Builder.Default
+    private String verificationStatus = "UNVERIFIED"; // UNVERIFIED, VERIFIED, UNAVAILABLE, CHECK_FAILED, REDIRECTED, MANUAL_REVIEW_REQUIRED
+
+    @Column(name = "verification_method", nullable = false, length = 32)
+    @Builder.Default
+    private String verificationMethod = "NONE"; // NONE, HTTP_HEAD, HTTP_GET_BOUNDED, MANUAL_REVIEW
+
+    @Column(name = "last_verification_attempt_at")
+    private LocalDateTime lastVerificationAttemptAt;
+
+    @Column(name = "last_http_status")
+    private Integer lastHttpStatus;
+
+    @Column(name = "final_canonical_url", length = 500)
+    private String finalCanonicalUrl;
+
+    @Column(name = "verification_failure_reason", length = 500)
+    private String verificationFailureReason;
+
+    @Column(name = "verifier_version", length = 32)
+    private String verifierVersion;
+
+    @Column(name = "source_authority", nullable = false, length = 40)
+    @Builder.Default
+    private String sourceAuthority = "CURATED_REFERENCE"; // OFFICIAL_DOCUMENTATION, UNIVERSITY_OR_EDUCATIONAL, REPUTABLE_TRAINING_PROVIDER, COMMUNITY_RESOURCE, CURATED_REFERENCE, UNKNOWN
+
     @OneToMany(mappedBy = "resource", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @Builder.Default
     private List<LearningResourceSkill> resourceSkills = new ArrayList<>();

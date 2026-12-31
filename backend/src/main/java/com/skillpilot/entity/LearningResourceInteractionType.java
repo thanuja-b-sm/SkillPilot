@@ -2,5 +2,7 @@ package com.skillpilot.entity;
 
 public enum LearningResourceInteractionType {
     OPENED,
-    SAVED
+    SAVED,
+    HELPFUL,
+    NOT_HELPFUL
 }

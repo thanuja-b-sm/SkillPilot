@@ -71,15 +71,24 @@ test.describe('Phase 4 Checkpoint D: Cross-User Admin -> Student Browser E2E (is
     const p4dRow = adminPage.locator('tr', { hasText: testTitle }).first();
     await expect(p4dRow).toBeVisible({ timeout: 10_000 });
     await expect(p4dRow).toContainText(/PENDING_REVIEW/i);
-    await p4dRow.getByRole('button', { name: /^Approve$/i }).click();
-    await expect(adminPage.locator('body')).toContainText(/approved|APPROVED/i);
+    const [approveResp] = await Promise.all([
+      adminPage.waitForResponse(
+        res =>
+          res.url().includes('/api/admin/ingestion/staged/') &&
+          res.request().method() === 'POST',
+        { timeout: 15_000 }
+      ),
+      p4dRow.getByRole('button', { name: /^Approve$/i }).click(),
+    ]);
+    expect(approveResp.ok()).toBeTruthy();
+    await expect(adminPage.locator('body')).toContainText(/Record marked as APPROVE/i);
 
     // Publish through the real Publish Center UI action
     await adminPage.getByRole('button', { name: /Publish Center/i }).click();
     adminPage.once('dialog', async dialog => {
       await dialog.accept();
     });
-    await adminPage.getByRole('button', { name: /Promote & Publish Approved Records/i }).click();
+    await adminPage.getByRole('button', { name: /Publish \d+ Selected Approved Record\(s\)/i }).click();
     await expect(adminPage.locator('body')).toContainText(/Published 1 records as version|Integrity:/i, {
       timeout: 15_000,
     });

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Activity, 
   ShieldCheck, 
@@ -21,6 +21,8 @@ import {
   Briefcase
 } from 'lucide-react';
 import { useAdminCenter } from '../hooks/useAdminCenter';
+import { adminPhase3Api } from '../../assessment-v2/api';
+import type { AdminAssessmentOverviewDto } from '../../assessment-v2/types';
 
 interface AdminOverviewWorkspaceProps {
   adminCenter: ReturnType<typeof useAdminCenter>;
@@ -33,7 +35,6 @@ export const AdminOverviewWorkspace: React.FC<AdminOverviewWorkspaceProps> = ({ 
     metricsSummary, 
     maintenanceState, 
     integrityReport, 
-    activeConfig, 
     ticketStats, 
     recentErrors, 
     recentAuditLogs, 
@@ -43,9 +44,18 @@ export const AdminOverviewWorkspace: React.FC<AdminOverviewWorkspaceProps> = ({ 
     refreshOverview, 
     isLoadingOverview,
     skills,
-    careers,
-    questions
+    careers
   } = adminCenter;
+
+  const [assessmentOverview, setAssessmentOverview] = useState<AdminAssessmentOverviewDto | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    adminPhase3Api.getAssessmentOverview()
+      .then(data => { if (active) setAssessmentOverview(data); })
+      .catch(() => { if (active) setAssessmentOverview(null); });
+    return () => { active = false; };
+  }, []);
 
   const memUsedMb = systemHealth?.jvmUsedMemoryMb 
     ?? (metricsSummary?.jvmMemoryUsedBytes ? Math.round(metricsSummary.jvmMemoryUsedBytes / (1024 * 1024)) : 'UNAVAILABLE');
@@ -75,9 +85,10 @@ export const AdminOverviewWorkspace: React.FC<AdminOverviewWorkspaceProps> = ({ 
     ?? metricsSummary?.activeCareers 
     ?? (careers.length > 0 ? careers.length : (integrityReport?.careerCount ?? 'UNAVAILABLE'));
 
-  const dynamicQuestionsCount = systemHealth?.masterDataCounts?.questions 
-    ?? metricsSummary?.activeQuestions 
-    ?? (questions.length > 0 ? questions.length : (integrityReport?.questionCount ?? 'UNAVAILABLE'));
+  const dynamicAssessmentItemsCount = assessmentOverview?.activeItemCount ?? 'UNAVAILABLE';
+  const dynamicAssessmentSublabel = assessmentOverview
+    ? `${assessmentOverview.publishedVersionCode || 'No published version'} · L1:${assessmentOverview.level1ItemCount} / L2:${assessmentOverview.level2ItemCount}`
+    : 'Phase 3 Progressive Bank';
 
   const dynamicResourcesCount = systemHealth?.masterDataCounts?.resources 
     ?? metricsSummary?.activeResources 
@@ -104,7 +115,7 @@ export const AdminOverviewWorkspace: React.FC<AdminOverviewWorkspaceProps> = ({ 
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
-            Real-time control plane telemetry, authoritative master data governance, matching engine configurations, and operations.
+            Real-time control plane telemetry, authoritative master data governance, guidance engine configurations, and operations.
           </p>
         </div>
 
@@ -124,6 +135,51 @@ export const AdminOverviewWorkspace: React.FC<AdminOverviewWorkspaceProps> = ({ 
             <span>Operations & Safety</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
+        </div>
+      </div>
+
+      {/* PLATFORM ACTIVITY SUMMARY */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div
+          onClick={() => onNavigate('users')}
+          className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl p-4 cursor-pointer transition space-y-1"
+        >
+          <span className="text-[10px] uppercase font-bold text-slate-500 flex items-center gap-1.5">
+            <Users className="w-3.5 h-3.5 text-indigo-400" /> Users (Active / Total)
+          </span>
+          <p className="font-mono font-bold text-white text-base">
+            {metricsSummary ? `${metricsSummary.activeUsers} / ${metricsSummary.totalUsers}` : 'UNAVAILABLE'}
+          </p>
+        </div>
+
+        <div
+          onClick={() => onNavigate('assessment')}
+          className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl p-4 cursor-pointer transition space-y-1"
+        >
+          <span className="text-[10px] uppercase font-bold text-slate-500">Completed Assessments</span>
+          <p className="font-mono font-bold text-white text-base">
+            {assessmentOverview ? assessmentOverview.completedSessions : 'UNAVAILABLE'}
+          </p>
+        </div>
+
+        <div
+          onClick={() => onNavigate('guidance-config')}
+          className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl p-4 cursor-pointer transition space-y-1"
+        >
+          <span className="text-[10px] uppercase font-bold text-slate-500">Phase 4 Evaluations</span>
+          <p className="font-mono font-bold text-white text-base">
+            {metricsSummary ? metricsSummary.totalRecommendationRuns : 'UNAVAILABLE'}
+          </p>
+        </div>
+
+        <div
+          onClick={() => onNavigate('analytics')}
+          className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl p-4 cursor-pointer transition space-y-1"
+        >
+          <span className="text-[10px] uppercase font-bold text-slate-500">Generated Roadmaps</span>
+          <p className="font-mono font-bold text-white text-base">
+            {metricsSummary ? metricsSummary.totalRoadmaps : 'UNAVAILABLE'}
+          </p>
         </div>
       </div>
 
@@ -202,28 +258,28 @@ export const AdminOverviewWorkspace: React.FC<AdminOverviewWorkspaceProps> = ({ 
                 <h3 className="font-bold text-white text-sm">Intelligence Engines</h3>
               </div>
               <span className="text-[11px] font-mono text-indigo-400 font-semibold">
-                {activeConfig?.version || 'config-v5.0'}
+                Phase 4 / v7.0
               </span>
             </div>
 
             <div className="space-y-2.5 text-xs">
               <div className="bg-slate-950/60 p-3 rounded-lg border border-slate-800 flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-slate-500 block">Active Career Matching</span>
-                  <span className="font-bold text-white">Deterministic Algorithm v5.0</span>
+                  <span className="text-[10px] uppercase font-bold text-slate-500 block">Active Career Evaluation</span>
+                  <span className="font-bold text-white">Phase 4 Guidance Engine</span>
                 </div>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800">
-                  {activeConfig?.algorithmVersion || 'ALGORITHM_V5'}
+                  suitability-v1 / readiness-v1
                 </span>
               </div>
 
               <div className="bg-slate-950/60 p-3 rounded-lg border border-slate-800 flex items-center justify-between">
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-500 block">Adaptive Roadmap Engine</span>
-                  <span className="font-bold text-white">Adaptive Roadmap v5.0</span>
+                  <span className="font-bold text-white">Adaptive Roadmap v7.0</span>
                 </div>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-950 text-cyan-300 border border-cyan-800">
-                  DAG-Driven
+                  Capacity-Aware
                 </span>
               </div>
 
@@ -240,10 +296,10 @@ export const AdminOverviewWorkspace: React.FC<AdminOverviewWorkspaceProps> = ({ 
           </div>
 
           <button
-            onClick={() => onNavigate('matching')}
+            onClick={() => onNavigate('guidance-config')}
             className="w-full py-2 bg-slate-800 hover:bg-slate-750 text-slate-200 text-xs font-semibold rounded-lg border border-slate-700 flex items-center justify-center gap-1.5 transition cursor-pointer"
           >
-            <span>Review Matching Configuration & Weights</span>
+            <span>Open Phase 4 Guidance Config</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -257,11 +313,13 @@ export const AdminOverviewWorkspace: React.FC<AdminOverviewWorkspaceProps> = ({ 
                 <h3 className="font-bold text-white text-sm">Data Health & Catalog</h3>
               </div>
               <span className={`px-2 py-0.5 text-xs font-bold rounded border ${
-                integrityReport?.overallStatus === 'ERROR'
-                  ? 'bg-rose-950 text-rose-300 border-rose-800'
-                  : 'bg-emerald-950 text-emerald-300 border-emerald-800'
+                !integrityReport?.overallStatus
+                  ? 'bg-slate-800 text-slate-400 border-slate-700'
+                  : integrityReport.overallStatus === 'ERROR'
+                    ? 'bg-rose-950 text-rose-300 border-rose-800'
+                    : 'bg-emerald-950 text-emerald-300 border-emerald-800'
               }`}>
-                {integrityReport?.overallStatus || 'PASS (100/100)'}
+                {integrityReport?.overallStatus || 'UNAVAILABLE'}
               </span>
             </div>
 
@@ -298,11 +356,11 @@ export const AdminOverviewWorkspace: React.FC<AdminOverviewWorkspaceProps> = ({ 
               >
                 <div className="flex items-center justify-between text-slate-400 mb-1">
                   <span className="flex items-center gap-1.5 text-[11px] font-bold">
-                    <HelpCircle className="w-3.5 h-3.5 text-amber-400" /> Questions
+                    <HelpCircle className="w-3.5 h-3.5 text-amber-400" /> Assessment Items
                   </span>
-                  <span className="font-mono font-bold text-white text-sm">{dynamicQuestionsCount}</span>
+                  <span className="font-mono font-bold text-white text-sm">{dynamicAssessmentItemsCount}</span>
                 </div>
-                <span className="text-[10px] text-slate-500">Diagnostic 12-Item Bank</span>
+                <span className="text-[10px] text-slate-500">{dynamicAssessmentSublabel}</span>
               </div>
 
               <div 
